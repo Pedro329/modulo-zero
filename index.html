@@ -121,7 +121,10 @@ h2{letter-spacing:3px;margin-bottom:10px}
 .netin{width:100%;background:#0c1528;border:1px solid var(--line);color:#dff6ff;border-radius:8px;padding:9px;font:inherit;font-size:13px;margin-bottom:8px}
 .netin.code{text-transform:uppercase;letter-spacing:4px;text-align:center}
 .net{margin:4px 0 10px}
-.net .row{margin-bottom:6px}
+.net .row{margin-bottom:6px;display:flex;gap:6px;align-items:center}
+.roomlist{max-height:160px;overflow:auto;margin:6px 0;text-align:left}
+.roomrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;font-size:13px}
+.roomrow button:disabled{opacity:.4}
 /* ---------- Debug ---------- */
 #debug{position:absolute;z-index:8;left:50%;transform:translateX(-50%);top:calc(78px + var(--sat));width:min(300px,94%);
   max-height:calc(100% - 96px);overflow:auto;touch-action:pan-y;background:rgba(6,11,22,.95);border:1px solid var(--warn);border-radius:10px;padding:8px;font-size:12px}
@@ -206,13 +209,15 @@ h2{letter-spacing:3px;margin-bottom:10px}
       </div>
       <label class="sens">Sensibilidade <input class="sensRange" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
       <div class="net">
-        <input id="netUrl" class="netin" placeholder="Endereço do servidor (wss://...)" autocomplete="off">
         <div class="row">
-          <input id="netCode" class="netin code" placeholder="CÓDIGO" maxlength="4" autocomplete="off" style="width:120px;margin:0">
-          <button id="btnJoin" class="chip">Entrar</button>
+          <input id="roomName" class="netin" placeholder="Nome da sala (opcional)" maxlength="24" autocomplete="off" style="margin:0;flex:1">
           <button id="btnCreate" class="chip">Criar sala</button>
         </div>
+        <div id="roomList" class="roomlist"></div>
         <div id="netMsg" class="help"></div>
+        <details class="help"><summary>Endereço do servidor</summary>
+          <input id="netUrl" class="netin" style="margin-top:6px" autocomplete="off">
+        </details>
       </div>
       <div class="help">
         <b>PC:</b> WASD mover · Shift correr · Espaço pular · Clique atirar · R (segurar) reparar · Esc pausa · B debug<br>
@@ -892,7 +897,7 @@ class LocalSession {
     };
     for (const r of list) if (r.state.alive) r.move(cmds[r.id], dt, this.arena, this.events);
     if (!this.remote) this.separate(player, bot);
-    for (const r of list) this.combat.update(r, cmds[r.id], dt, list);
+    for (const r of list) this.combat.update(r, cmds[r.id], dt, [player, bot]);
     if (!this.remote && !bot.state.alive && (bot.state.respawnTimer -= dt) <= 0) this.resetBot();
     this.state.tick++;
   }
@@ -1817,39 +1822,102 @@ class Game {
 
   netStatus(text) { this.$('netMsg').textContent = text; }
 
-  netConnect(create) {
+  setLobbyView() { this.$('roomList').hidden = this.inRoom; }
+
+  netUrl() {
     const url = this.$('netUrl').value.trim();
-    const code = this.$('netCode').value.trim().toUpperCase();
-    if (!/^wss?:\/\//.test(url)) return this.netStatus('Cole o endereço do servidor, que começa com wss://');
-    if (!create && code.length !== 4) return this.netStatus('O código tem 4 caracteres.');
+    if (!/^wss?:\/\//.test(url)) { this.netStatus('Endereço do servidor inválido.'); return null; }
     try { localStorage.setItem('mz-server', url); } catch (e) { /* sem armazenamento */ }
-    this.closeNet();
+    return url;
+  }
+
+  // Mantém uma conexão aberta enquanto o menu estiver visível, para mostrar as salas.
+  lobbyConnect() {
+    if (this.net && this.net.readyState <= 1) return;
+    const url = this.netUrl();
+    if (!url) return;
+    this.inRoom = false;
+    this.setLobbyView();
     let ws;
     try { ws = new WebSocket(url); } catch (e) { return this.netStatus('Endereço inválido.'); }
     this.net = ws;
-    this.netStatus('Conectando…');
-    ws.onopen = () => ws.send(JSON.stringify(create ? { type: 'create' } : { type: 'join', code }));
+    this.netStatus('Conectando ao servidor…');
+    ws.onopen = () => {
+      this.netStatus('Escolha uma sala ou crie uma nova.');
+      if (this.pendingNet) { ws.send(JSON.stringify(this.pendingNet)); this.pendingNet = null; }
+      else ws.send(JSON.stringify({ type: 'list' }));
+    };
     ws.onmessage = (e) => { try { this.netMessage(JSON.parse(e.data)); } catch (err) { console.error(err); } };
     ws.onerror = () => { if (this.net === ws) this.netStatus('Não conectou. Se o servidor estava dormindo, espere 30 s e tente de novo.'); };
     ws.onclose = () => {
       if (this.net !== ws) return;
-      this.net = null; this.session.remote = false;
-      this.netStatus('Conexão encerrada.');
+      this.net = null; this.inRoom = false; this.session.remote = false;
       if (this.state.phase === 'playing') this.hud.toast('CONEXÃO PERDIDA', 'alert');
+      else { this.netStatus('Conexão perdida. Tentando de novo…'); setTimeout(() => { if (this.state.phase === 'menu') this.lobbyConnect(); }, 2000); }
     };
+  }
+
+  refreshRooms() {
+    if (this.net && this.net.readyState === 1 && !this.inRoom) this.net.send(JSON.stringify({ type: 'list' }));
+  }
+
+  sendOrConnect(msg) {
+    this.inRoom = false;
+    if (this.net && this.net.readyState === 1) this.net.send(JSON.stringify(msg));
+    else { this.pendingNet = msg; if (!this.net) this.lobbyConnect(); }
+  }
+
+  createRoom() {
+    this.netStatus('Criando sala…');
+    this.sendOrConnect({ type: 'create', name: this.$('roomName').value.trim() });
+  }
+
+  joinRoom(code) {
+    this.netStatus('Entrando na sala…');
+    this.sendOrConnect({ type: 'join', code });
+  }
+
+  renderRooms(rooms) {
+    const box = this.$('roomList');
+    box.textContent = '';
+    if (!rooms.length) {
+      const p = document.createElement('div');
+      p.className = 'help';
+      p.textContent = 'Nenhuma sala aberta. Crie uma e espere alguém entrar.';
+      box.appendChild(p);
+      return;
+    }
+    for (const r of rooms) {
+      const row = document.createElement('div');
+      row.className = 'roomrow';
+      const info = document.createElement('span');
+      info.textContent = `${r.name} · ${r.count}/${r.max}${r.playing ? ' · jogando' : ''}`;
+      const btn = document.createElement('button');
+      btn.className = 'chip';
+      btn.textContent = r.count >= r.max ? 'Cheia' : 'Entrar';
+      btn.disabled = r.count >= r.max;
+      btn.addEventListener('click', () => this.joinRoom(r.code));
+      row.append(info, btn);
+      box.appendChild(row);
+    }
   }
 
   closeNet() {
     const ws = this.net;
-    this.net = null; this.session.remote = false;
+    this.net = null; this.inRoom = false; this.pendingNet = null; this.session.remote = false;
     if (ws) ws.close();
   }
 
   netMessage(m) {
-    if (m.type === 'joined') this.netCode = m.code, this.netStatus(`Sala ${m.code}. Mande o código para o adversário e espere ele entrar.`);
-    else if (m.type === 'roster' && !this.session.remote) this.netStatus(`Sala ${this.netCode || ''}: ${m.count}/5 jogadores.`);
-    else if (m.type === 'error') this.netStatus(m.msg);
-    else if (m.type === 'start') this.startOnline();
+    if (m.type === 'rooms') { if (!this.inRoom) this.renderRooms(m.rooms); }
+    else if (m.type === 'joined') {
+      this.inRoom = true; this.roomName = m.name; this.setLobbyView();
+      this.netStatus(`Na sala "${m.name}". Esperando o adversário… (${m.count}/5)`);
+    } else if (m.type === 'roster' && this.inRoom && !this.session.remote) {
+      this.netStatus(`Na sala "${this.roomName}". Esperando o adversário… (${m.count}/5)`);
+    } else if (m.type === 'error') {
+      this.inRoom = false; this.setLobbyView(); this.netStatus(m.msg); this.refreshRooms();
+    } else if (m.type === 'start') this.startOnline();
     else if (m.type === 'state') this.applyRemote(m.st);
     else if (m.type === 'hit' && this.session.remote && this.state.phase === 'playing') {
       this.session.combat.applyDamage(this.state.robots.player, m.part, m.amount, 'bot', null);
@@ -1892,9 +1960,11 @@ class Game {
     click('btnResume', () => this.resume());
     click('btnPause', () => this.pause());
     click('btnRespawn', () => this.respawn());
-    click('btnCreate', () => this.netConnect(true));
-    click('btnJoin', () => this.netConnect(false));
-    try { this.$('netUrl').value = localStorage.getItem('mz-server') || ''; } catch (e) { /* sem armazenamento */ }
+    click('btnCreate', () => this.createRoom());
+    try { this.$('netUrl').value = localStorage.getItem('mz-server') || 'wss://modulo-zero-server.onrender.com'; } catch (e) { this.$('netUrl').value = 'wss://modulo-zero-server.onrender.com'; }
+    this.$('netUrl').addEventListener('change', () => { this.closeNet(); this.lobbyConnect(); });
+    this.lobbyConnect();
+    setInterval(() => this.refreshRooms(), 2500);
     click('pMenu', () => this.toMenu());
     for (const id of ['mMode', 'pMode', 'btnMode']) click(id, () => this.toggleBotMode());
     for (const id of ['mTouch', 'pTouch']) click(id, () => this.toggleTouch());
@@ -2038,6 +2108,7 @@ class Game {
   toMenu() {
     this.closeNet();
     this.state.phase = 'menu';
+    this.lobbyConnect();
     this.paused = false;
     this.input.enabled = false;
     this.input.releaseAll();

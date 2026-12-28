@@ -1,5 +1,5 @@
 // Servidor de salas do Módulo Zero. Cada sala aceita até 5 jogadores.
-// Na partida, os dois primeiros da sala trocam estado e acertos entre si.
+// A partida é 1x1: os dois primeiros da sala trocam estado e acertos entre si.
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 8080;
@@ -14,6 +14,10 @@ const newCode = () => {
   return c;
 };
 const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+const cleanName = (n, code) => String(n || '').replace(/[<>]/g, '').trim().slice(0, 24) || `Sala ${code}`;
+const roomList = () => [...rooms.values()].map((r) => ({
+  code: r.code, name: r.name, count: r.players.length, max: MAX, playing: r.players.length >= 2,
+}));
 
 const wss = new WebSocketServer({ port: PORT });
 
@@ -26,26 +30,31 @@ wss.on('connection', (ws) => {
       const room = rooms.get(ws.room);
       if (!room) return;
       const i = room.players.indexOf(ws);
-      const other = i < 2 ? room.players[1 - i] : undefined;   // adversário, se ainda estiver na sala
+      const other = i < 2 ? room.players[1 - i] : undefined;
       if ((m.type === 'state' || m.type === 'hit') && other) send(other, m);
       return;
     }
 
+    if (m.type === 'list') return send(ws, { type: 'rooms', rooms: roomList() });
     if (m.type !== 'create' && m.type !== 'join') return;
+
     let room;
     if (m.type === 'create') {
-      room = { code: newCode(), players: [] };
-      rooms.set(room.code, room);
+      const code = newCode();
+      room = { code, name: cleanName(m.name, code), players: [] };
+      rooms.set(code, room);
     } else {
       room = rooms.get(String(m.code || '').toUpperCase());
-      if (!room) return send(ws, { type: 'error', msg: 'Sala não encontrada.' });
-      if (room.players.length >= MAX) return send(ws, { type: 'error', msg: 'Sala cheia.' });
+      if (!room) return send(ws, { type: 'error', msg: 'Essa sala não existe mais.' });
+      if (room.players.length >= MAX) return send(ws, { type: 'error', msg: 'Essa sala está cheia.' });
     }
     room.players.push(ws);
     ws.room = room.code;
-    send(ws, { type: 'joined', code: room.code, count: room.players.length });
+    send(ws, { type: 'joined', code: room.code, name: room.name, count: room.players.length });
     for (const p of room.players) if (p !== ws) send(p, { type: 'roster', count: room.players.length });
-    if (room.players.length === 2) for (const p of room.players) send(p, { type: 'start' });
+    if (room.players.indexOf(ws) < 2 && room.players.length >= 2) {
+      for (const p of room.players.slice(0, 2)) send(p, { type: 'start' });
+    }
   });
 
   ws.on('close', () => {
@@ -54,7 +63,11 @@ wss.on('connection', (ws) => {
     const i = room.players.indexOf(ws);
     room.players.splice(i, 1);
     if (room.players.length === 0) { rooms.delete(room.code); return; }
-    if (i < 2) for (const p of room.players) send(p, { type: 'left' });
+    if (i < 2) {
+      for (const p of room.players) send(p, { type: 'left' });
+      // Quem estava esperando na sala entra na partida no lugar de quem saiu.
+      if (room.players.length >= 2) for (const p of room.players.slice(0, 2)) send(p, { type: 'start' });
+    }
     for (const p of room.players) send(p, { type: 'roster', count: room.players.length });
   });
 });
