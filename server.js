@@ -31,7 +31,7 @@ wss.on('connection', (ws) => {
       if (!room) return;
       const i = room.players.indexOf(ws);
       const other = i < 2 ? room.players[1 - i] : undefined;
-      if ((m.type === 'state' || m.type === 'hit') && other) send(other, m);
+      if ((m.type === 'state' || m.type === 'hit' || m.type === 'death') && other) send(other, m);
       return;
     }
 

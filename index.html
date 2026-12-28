@@ -103,6 +103,8 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:none}
 #tRepair{width:68px;height:68px;right:calc(22px + var(--sar));bottom:calc(172px + var(--sab));border-color:var(--ok)}
 #tAuto{width:62px;height:62px;right:calc(126px + var(--sar));bottom:calc(108px + var(--sab));font-size:10px}
 
+#timer{font-size:19px;font-weight:800;letter-spacing:2px;text-shadow:0 1px 4px #000;margin-bottom:4px}
+#count{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-size:76px;font-weight:900;color:var(--cyan);text-shadow:0 0 22px rgba(62,231,255,.7);pointer-events:none}
 /* ---------- Telas ---------- */
 .overlay{position:absolute;inset:0;z-index:6;display:flex;overflow:auto;touch-action:pan-y;background:rgba(4,8,18,.66);padding:14px}
 .card{margin:auto;width:min(440px,100%);background:rgba(9,16,32,.94);border:1px solid var(--line);border-radius:16px;padding:20px;text-align:center;box-shadow:0 0 40px rgba(62,231,255,.12)}
@@ -178,6 +180,7 @@ h2{letter-spacing:3px;margin-bottom:10px}
     </div>
 
     <div id="topbar">
+      <div id="timer">3:00</div>
       <div id="score">VOCÊ <b id="scoreP">0</b> × <b id="scoreB">0</b> BOT</div>
       <div class="row">
         <button id="btnMode" class="chip">Bot: Estático</button>
@@ -195,6 +198,7 @@ h2{letter-spacing:3px;margin-bottom:10px}
     </div>
     <div id="feed"></div>
     <div id="status"></div>
+    <div id="count" hidden></div>
     <div id="hint"></div>
   </div>
 
@@ -207,6 +211,13 @@ h2{letter-spacing:3px;margin-bottom:10px}
         <button id="mMode" class="chip">Bot inimigo: Estático</button>
         <button id="mTouch" class="chip">Controles touch: Não</button>
         <button id="btnLobby" class="chip">Salas online</button>
+      </div>
+      <div class="help" style="margin-bottom:4px">Arma principal</div>
+      <div class="opts" id="weapons">
+        <button class="chip on" data-w="rifle">Rifle</button>
+        <button class="chip" data-w="smg">SMG</button>
+        <button class="chip" data-w="shotgun">Escopeta</button>
+        <button class="chip" data-w="sniper">Sniper</button>
       </div>
       <label class="sens">Sensibilidade <input class="sensRange" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
       <div class="help">
@@ -251,11 +262,12 @@ h2{letter-spacing:3px;margin-bottom:10px}
     </div>
   </div>
 
-  <div id="death" class="overlay" hidden>
+  <div id="results" class="overlay" hidden>
     <div class="card">
-      <h2>ENERGIA ESGOTADA</h2>
-      <p class="sub">Seu núcleo apagou antes da estabilização.</p>
-      <button id="btnRespawn" class="primary">REAPARECER</button>
+      <h2 id="resTitle">FIM DE PARTIDA</h2>
+      <p class="sub" id="resScore"></p>
+      <button id="btnAgain" class="primary">JOGAR DE NOVO</button>
+      <button id="btnToMenu" class="chip">Menu principal</button>
     </div>
   </div>
 
@@ -307,6 +319,9 @@ const CONFIG = {
   drainPerSec: 8,            // 100 de reserva = 12,5 s
   reserveRegenPerSec: 0,     // a reserva só volta no respawn
   coreRestoreRatio: 0.5,
+  repairShield: 0.5,        // dano recebido enquanto repara (50%)
+  matchSeconds: 180,        // duração da partida
+  roundCountdown: 3,        // contagem antes de liberar após eliminação
   respawnDelay: 3,
   weapons: {
     main: { damage: 10, interval: 0.17, spread: 0.006, recoil: 0.011 },
@@ -316,6 +331,15 @@ const CONFIG = {
   playerProfile: { spreadAdd: 0, intervalMul: 1, damageScale: 1 },
   botProfile:    { spreadAdd: 0.022, intervalMul: 2.8, damageScale: 0.8 },
   bot: { reaction: 0.6, turnRate: 4.5 },
+};
+
+// Armas. A escolhida no menu é a principal; a pistola é a reserva (braço direito destruído).
+const WEAPONS = {
+  rifle:   { label: 'Rifle',    damage: 10, interval: 0.17,  spread: 0.006, recoil: 0.011, pellets: 1, scale: 1 },
+  smg:     { label: 'SMG',      damage: 5,  interval: 0.075, spread: 0.014, recoil: 0.006, pellets: 1, scale: 0.85 },
+  shotgun: { label: 'Escopeta', damage: 5,  interval: 0.7,   spread: 0.07,  recoil: 0.03,  pellets: 6, scale: 1.15 },
+  sniper:  { label: 'Sniper',   damage: 40, interval: 1.1,   spread: 0.002, recoil: 0.045, pellets: 1, scale: 1.1 },
+  pistol:  { label: 'Pistola',  damage: 7,  interval: 0.34,  spread: 0.012, recoil: 0.009, pellets: 1, scale: 0.8 },
 };
 
 const PART_KEYS = ['visor', 'rightArm', 'leftArm', 'legs', 'core'];
@@ -620,37 +644,42 @@ class CombatSystem {
 
   weaponStats(robot) {
     const s = robot.state, pr = robot.profile, pen = CONFIG.leftArmPenalty;
-    const name = s.parts.rightArm > 0 ? 'main' : 'aux';
-    const w = CONFIG.weapons[name];
-    const leftOut = s.parts.leftArm <= 0;
+    const usingMain = s.parts.rightArm > 0;
+    const w = usingMain ? (WEAPONS[pr.weapon] || WEAPONS.rifle) : WEAPONS.pistol;
     let spread = w.spread, interval = w.interval, recoil = w.recoil;
-    if (leftOut) {
+    if (s.parts.leftArm <= 0) {
       spread = spread * pen.spreadMul + pen.spreadAdd;
       interval *= pen.intervalMul;
       recoil *= pen.recoilMul;
     }
     spread += pr.spreadAdd + (s.grounded ? 0 : 0.01);
-    return { name, damage: Math.round(w.damage * pr.damageScale), interval: interval * pr.intervalMul, spread, recoil };
+    return {
+      name: usingMain ? 'main' : 'aux', damage: Math.round(w.damage * pr.damageScale),
+      interval: interval * pr.intervalMul, spread, recoil, pellets: w.pellets,
+    };
   }
 
   fire(robot, robots) {
     const s = robot.state, w = this.weaponStats(robot);
     s.fireCooldown = w.interval;
     const origin = robot.eye();
-    const res = this.trace(origin, aimDirection(s.yaw, s.pitch, w.spread), robot, robots);
-    this.events.emit('shot', {
-      shooterId: robot.id, weapon: w.name, recoil: w.recoil, origin, end: res.point,
-      surface: res.hit ? 'robot' : res.dist < 79.9 ? 'world' : 'none',
-    });
-    if (res.hit) {
-      if (this.onRemoteHit && robot.id === 'player' && res.hit.robot.id === 'bot') this.onRemoteHit(res.hit.part, w.damage);
-      this.applyDamage(res.hit.robot, res.hit.part, w.damage, robot.id, res.point);
+    for (let i = 0; i < w.pellets; i++) {
+      const res = this.trace(origin, aimDirection(s.yaw, s.pitch, w.spread), robot, robots);
+      this.events.emit('shot', {
+        shooterId: robot.id, weapon: w.name, recoil: w.recoil, origin, end: res.point, quiet: i > 0,
+        surface: res.hit ? 'robot' : res.dist < 79.9 ? 'world' : 'none',
+      });
+      if (res.hit) {
+        if (this.onRemoteHit && robot.id === 'player' && res.hit.robot.id === 'bot') this.onRemoteHit(res.hit.part, w.damage);
+        this.applyDamage(res.hit.robot, res.hit.part, w.damage, robot.id, res.point);
+      }
     }
   }
 
   applyDamage(target, part, amount, sourceId, point) {
     const s = target.state;
     if (!s.alive) return;
+    if (s.isRepairing) amount = amount * CONFIG.repairShield;
     const before = s.parts[part];
     s.parts[part] = Math.max(0, before - amount);
     const data = { targetId: target.id, sourceId, part, point, damage: before - s.parts[part], wasBroken: before <= 0 };
@@ -846,6 +875,7 @@ class LocalSession {
     this.state = gameState; this.arena = arena; this.events = events;
     this.combat = new CombatSystem(arena, events);
     this.remote = false;   // true quando o bot é outro jogador (online)
+    this.frozen = false;   // true durante a contagem e no fim da partida
     const { player, bot } = gameState.robots;
     this.ai = new BotAI(bot, player, arena);
     // Um bot atingido passa a saber de onde veio o tiro.
@@ -887,6 +917,13 @@ class LocalSession {
 
   setBotMode(mode) { this.state.botMode = mode; this.resetBot(); }
 
+  // Depois de uma eliminação: os dois voltam ao spawn, curados.
+  roundReset() {
+    const { bot, player } = this.state.robots;
+    player.reset(this.farthestSpawn(bot.state));
+    if (!this.remote) this.resetBot();
+  }
+
   farthestSpawn(from) {
     return this.arena.spawns.reduce((a, b) =>
       Math.hypot(b.x - from.x, b.z - from.z) > Math.hypot(a.x - from.x, a.z - from.z) ? b : a);
@@ -902,13 +939,12 @@ class LocalSession {
     const { player, bot } = this.state.robots, list = this.remote ? [player] : [player, bot];
     player.savePrevious(); bot.savePrevious();
     const cmds = {
-      player: playerCmd || this.idle(player),
-      bot: this.state.botMode === 'active' ? this.ai.think(dt) : this.idle(bot),
+      player: (!this.frozen && playerCmd) || this.idle(player),
+      bot: this.state.botMode === 'active' && !this.frozen ? this.ai.think(dt) : this.idle(bot),
     };
     for (const r of list) if (r.state.alive) r.move(cmds[r.id], dt, this.arena, this.events);
     if (!this.remote) this.separate(player, bot);
     for (const r of list) this.combat.update(r, cmds[r.id], dt, [player, bot]);
-    if (!this.remote && !bot.state.alive && (bot.state.respawnTimer -= dt) <= 0) this.resetBot();
     this.state.tick++;
   }
 
@@ -980,6 +1016,8 @@ class RobotView {
     this.parts = {};
     this.flashT = {};
     this.smokeT = 0;
+    this.walk = 0; this.kick = 0; this.flinch = 0;
+    this.fx = 'none'; this.fxT = 0;
     const edgeMat = new THREE.LineBasicMaterial({ color: 0x061022 });
     for (const key of PART_KEYS) {
       const group = new THREE.Group();
@@ -1019,15 +1057,41 @@ class RobotView {
     scene.add(this.root, this.shadow);
   }
 
-  flash(part) { this.flashT[part] = 0.09; }
+  flash(part) { this.flashT[part] = 0.09; this.flinch = 1; }
+  fired() { this.kick = 1; }
+  // Queda ao ser eliminado (0,7 s), some (0,5 s) e volta com crescimento (0,35 s).
+  die() { this.fx = 'dying'; this.fxT = 0; }
 
   update(st, alpha, dt, time) {
-    this.root.visible = this.shadow.visible = st.alive;
-    if (!st.alive) return;
-    const x = st.px + (st.x - st.px) * alpha, y = st.py + (st.y - st.py) * alpha, z = st.pz + (st.z - st.pz) * alpha;
+    this.fxT += dt;
+    if (this.fx === 'dying' && this.fxT >= 0.7) { this.fx = 'gone'; this.fxT = 0; }
+    else if (this.fx === 'gone' && this.fxT >= 0.5) { this.fx = 'spawning'; this.fxT = 0; }
+    else if (this.fx === 'spawning' && this.fxT >= 0.35) { this.fx = 'none'; this.fxT = 0; }
+    const shown = st.alive && this.fx !== 'gone';
+    this.root.visible = this.shadow.visible = shown;
+    if (!shown) return;
+
+    const moving = st.moving && st.grounded ? 1 : 0;
+    this.walk += dt * (st.sprinting ? 12 : 8) * moving;
+    this.kick = Math.max(0, this.kick - dt * 10);
+    this.flinch = Math.max(0, this.flinch - dt * 6);
+    const dying = this.fx === 'dying' ? Math.min(1, this.fxT / 0.7) : 0;
+    const spawn = this.fx === 'spawning' ? Math.min(1, this.fxT / 0.35) : 1;
+
+    const x = st.px + (st.x - st.px) * alpha;
+    const y = st.py + (st.y - st.py) * alpha + Math.abs(Math.sin(this.walk)) * 0.06 * moving - dying * 0.5;
+    const z = st.pz + (st.z - st.pz) * alpha;
     this.root.position.set(x, y, z);
-    this.root.rotation.y = st.yaw;
+    this.root.rotation.set(-this.flinch * 0.12, st.yaw, dying * 1.45);
+    this.root.scale.setScalar(spawn);
     this.shadow.position.set(x, 0.015, z);
+    this.shadow.scale.setScalar(spawn);
+
+    // Passos: pernas e braços balançam para frente e para trás. Braços sobem ao reparar.
+    const swing = Math.sin(this.walk) * 0.08 * moving;
+    this.parts.legs.group.position.z = swing;
+    this.parts.rightArm.group.position.set(0, st.isRepairing ? 0.14 : 0, -swing);
+    this.parts.leftArm.group.position.set(0, st.isRepairing ? 0.14 : 0, swing);
 
     for (const key of PART_KEYS) {
       const p = this.parts[key], ratio = st.parts[key] / PARTS[key].max;
@@ -1044,7 +1108,8 @@ class RobotView {
     this.eyeMat.color.set(st.parts.visor > 0 ? 0xeaffff : 0x30343c);
     this.reactorMat.color.set(st.isDraining ? (Math.sin(time * 14) > 0 ? 0xff2040 : 0x400010) : 0xffd9e3);
     this.reactor.rotation.y += dt * 2;
-    this.gun.position.x = st.parts.rightArm > 0 ? 0.55 : -0.55;
+    this.reactor.scale.setScalar(st.isRepairing || st.isDraining ? 1 + 0.25 * Math.sin(time * 9) ** 2 : 1);
+    this.gun.position.set(st.parts.rightArm > 0 ? 0.55 : -0.55, 1.0, -0.3 - this.kick * 0.12);
     this.gun.scale.setScalar(st.parts.rightArm > 0 ? 1 : 0.75);
     this.gun.rotation.x = st.pitch;
 
@@ -1280,6 +1345,7 @@ class SceneView {
     this.side += (targetSide - this.side) * Math.min(1, dt * 10);
     this.mainGun.visible = !useAux;
     this.auxGun.visible = useAux;
+    this.weapon.scale.setScalar(0.72 * (useAux ? WEAPONS.pistol : (WEAPONS[CONFIG.playerProfile.weapon] || WEAPONS.rifle)).scale);
     if (st.moving && st.grounded && st.alive) this.bob += dt * (st.sprinting ? 13 : 9);
     this.kickT = Math.max(0, this.kickT - dt * 9);
     this.muzzleT -= dt;
@@ -1719,6 +1785,7 @@ class Game {
     this.hud = new HUD();
     this.paused = false;
     this.net = null; this.netCode = '';
+    this.countdown = 0; this.matchLeft = CONFIG.matchSeconds; this.matchOver = false; this.roundPending = false;
     this.session.combat.onRemoteHit = (part, amount) => {
       if (this.session.remote) this.sendNet({ type: 'hit', part, amount });
     };
@@ -1755,8 +1822,11 @@ class Game {
       const from = mine ? this.view.muzzleWorld() : partCenter(robots.bot.state, robots.bot.state.parts.rightArm > 0 ? 'rightArm' : 'leftArm');
       this.view.effects.tracer(from, e.end, mine ? (e.weapon === 'main' ? 0x7ff3ff : 0xd7a6ff) : 0xff5060);
       if (e.surface === 'world') this.view.effects.burst(e.end, 0x9fdcff, 4, 2.2);
-      this.audio.shot(e.weapon, mine ? 1 : 0.7 * this.distanceVolume(robots.bot.state));
-      if (mine) { this.recoil = Math.min(0.22, this.recoil + e.recoil); this.view.kick(); }
+      if (!mine) this.view.botView.fired();
+      if (!e.quiet) {
+        this.audio.shot(e.weapon, mine ? 1 : 0.7 * this.distanceVolume(robots.bot.state));
+        if (mine) { this.recoil = Math.min(0.22, this.recoil + e.recoil); this.view.kick(); }
+      }
     });
 
     on('hit', (e) => {
@@ -1800,21 +1870,18 @@ class Game {
 
     on('death', (e) => {
       if (e.id === 'bot') {
-        const b = robots.bot.state;
-        this.view.effects.burst({ x: b.x, y: b.y + 1.2, z: b.z }, 0xff9a2e, 90, 7);
+        this.view.botView.die();
         this.state.score.player++;
         this.audio.death();
         this.hud.toast('ALVO ELIMINADO', 'big');
       } else {
         this.state.score.bot++;
-        this.state.phase = 'dead';
         this.audio.death();
-        this.input.releaseAll();
-        this.input.enabled = false;
-        this.input.exitLock();
-        this.$('debug').hidden = true;
-        this.$('death').hidden = false;
+        this.hud.hurt(null);
+        this.hud.toast('VOCÊ FOI ELIMINADO', 'alert');
+        this.sendNet({ type: 'death' });
       }
+      this.roundPending = true;
     });
   }
 
@@ -1936,12 +2003,22 @@ class Game {
       this.inRoom = false; this.setLobbyView(); this.netStatus(m.msg); this.refreshRooms();
     } else if (m.type === 'start') this.startOnline();
     else if (m.type === 'state') this.applyRemote(m.st);
-    else if (m.type === 'hit' && this.session.remote && this.state.phase === 'playing') {
+    else if (m.type === 'death' && this.session.remote) this.remoteDied();
+    else if (m.type === 'hit' && this.session.remote && this.state.phase === 'playing' && !this.session.frozen) {
       this.session.combat.applyDamage(this.state.robots.player, m.part, m.amount, 'bot', null);
     } else if (m.type === 'left' && this.session.remote) {
       this.hud.toast('ADVERSÁRIO SAIU', 'alert');
       this.state.robots.bot.state.alive = false;
     }
+  }
+
+  // O adversário foi eliminado: ele é contado e os dois voltam ao spawn.
+  remoteDied() {
+    this.state.score.player++;
+    this.audio.death();
+    this.hud.toast('ALVO ELIMINADO', 'big');
+    this.view.botView.die();
+    this.roundStart();
   }
 
   startOnline() {
@@ -1960,11 +2037,7 @@ class Game {
       isDraining: st.isDraining, isRepairing: st.isRepairing, moving: st.moving,
       sprinting: st.sprinting, grounded: st.grounded, reserveEnergy: st.reserveEnergy });
     b.parts = { ...st.parts };
-    if (wasAlive && !st.alive) {
-      this.state.score.player++;
-      this.audio.death();
-      this.hud.toast('ALVO ELIMINADO', 'big');
-    }
+    void wasAlive;
   }
 
   // ---- Interface e fluxo de telas
@@ -1976,7 +2049,13 @@ class Game {
     click('btnPlay', () => this.play());
     click('btnResume', () => this.resume());
     click('btnPause', () => this.pause());
-    click('btnRespawn', () => this.respawn());
+    click('btnAgain', () => this.restartMatch());
+    click('btnToMenu', () => this.toMenu());
+    this.weapon = 'rifle';
+    document.querySelectorAll('#weapons button').forEach((b) => b.addEventListener('click', () => {
+      this.weapon = b.dataset.w;
+      document.querySelectorAll('#weapons button').forEach((o) => o.classList.toggle('on', o === b));
+    }));
     click('btnCreate', () => this.createRoom());
     click('btnLobby', () => this.openLobby());
     click('btnRefresh', () => { this.lobbyConnect(); this.refreshRooms(); });
@@ -2080,11 +2159,14 @@ class Game {
     if (!online) this.closeNet();
     this.$('lobby').hidden = true;
     this.audio.unlock();
+    CONFIG.playerProfile.weapon = this.weapon;
     this.session.startMatch();
     this.state.phase = 'playing';
     this.input.yaw = 0; this.input.pitch = 0; this.input.enabled = true;
     this.paused = false; this.recoil = 0;
     this.hud.clear();
+    this.matchOver = false; this.matchLeft = CONFIG.matchSeconds; this.countdown = CONFIG.roundCountdown;
+    this.$('results').hidden = true;
     this.$('menu').hidden = true;
     this.$('hud').hidden = false;
     this.applyTouchLayout();
@@ -2137,24 +2219,45 @@ class Game {
     this.input.exitLock();
     this.session.startMatch();
     this.hud.clear();
-    for (const id of ['pause', 'death', 'debug', 'hud']) this.$(id).hidden = true;
+    for (const id of ['pause', 'results', 'lobby', 'debug', 'hud']) this.$(id).hidden = true;
     this.$('static').hidden = true;
     this.hud.cache.delete('noise');
     this.$('menu').hidden = false;
     this.applyTouchLayout();
   }
 
-  respawn() {
-    if (this.state.phase !== 'dead') return;
-    this.session.respawnPlayer();
+  // Início de cada rodada: 3 segundos parados antes de liberar.
+  roundStart() {
+    this.session.roundReset();
     const s = this.state.robots.player.state;
     this.input.yaw = s.yaw; this.input.pitch = 0; this.recoil = 0;
-    this.input.enabled = true;
+    this.countdown = CONFIG.roundCountdown;
+  }
+
+  restartMatch() {
+    this.$('results').hidden = true;
+    this.state.score.player = 0; this.state.score.bot = 0;
+    this.matchOver = false; this.matchLeft = CONFIG.matchSeconds;
     this.state.phase = 'playing';
-    this.paused = false;
-    this.hud.clear();
-    this.$('death').hidden = true;
+    this.input.enabled = true;
+    this.session.startMatch();
+    this.roundStart();
     this.input.requestLock();
+  }
+
+  endMatch() {
+    if (this.matchOver) return;
+    this.matchOver = true;
+    this.state.phase = 'over';
+    this.input.enabled = false;
+    this.input.releaseAll();
+    this.input.exitLock();
+    const p = this.state.score.player, b = this.state.score.bot;
+    const foe = this.session.remote ? 'Adversário' : 'Bot';
+    this.$('resTitle').textContent = p > b ? 'VITÓRIA' : p < b ? 'DERROTA' : 'EMPATE';
+    this.$('resScore').textContent = `Você ${p} × ${b} ${foe}`;
+    this.$('btnAgain').hidden = !!this.session.remote;
+    this.$('results').hidden = false;
   }
 
   toggleDebug() {
@@ -2179,7 +2282,7 @@ class Game {
   tick() {
     const player = this.state.robots.player;
     let cmd = null;
-    if (player.state.alive && this.input.enabled) {
+    if (player.state.alive && this.input.enabled && this.countdown <= 0 && !this.matchOver) {
       cmd = this.input.buildCommand();
       Object.assign(cmd, this.viewAngles());
       if (this.input.touchMode && this.input.autoFire && !player.state.isRepairing) {
@@ -2189,6 +2292,7 @@ class Game {
       }
     }
     this.session.step(CONFIG.step, cmd);
+    if (this.roundPending) { this.roundPending = false; this.roundStart(); }
   }
 
   frame(now) {
@@ -2197,6 +2301,18 @@ class Game {
     this.last = now;
     this.time += dt;
     const running = this.state.phase !== 'menu' && !this.paused;
+    if (running && !this.matchOver) {
+      if (this.countdown > 0) this.countdown = Math.max(0, this.countdown - dt);
+      else this.matchLeft = Math.max(0, this.matchLeft - dt);
+      if (this.matchLeft <= 0) this.endMatch();
+    }
+    this.session.frozen = this.countdown > 0 || this.matchOver;
+    if (this.state.phase !== 'menu') {
+      const m = Math.ceil(this.matchLeft);
+      this.$('timer').textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+      this.$('count').hidden = this.countdown <= 0 || this.matchOver;
+      this.$('count').textContent = Math.ceil(this.countdown);
+    }
     if (running) {
       this.recoil *= Math.exp(-9 * dt);
       const s = this.state.robots.player.state;
