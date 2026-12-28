@@ -206,23 +206,33 @@ h2{letter-spacing:3px;margin-bottom:10px}
       <div class="opts">
         <button id="mMode" class="chip">Bot inimigo: Estático</button>
         <button id="mTouch" class="chip">Controles touch: Não</button>
+        <button id="btnLobby" class="chip">Salas online</button>
       </div>
       <label class="sens">Sensibilidade <input class="sensRange" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
-      <div class="net">
-        <div class="row">
-          <input id="roomName" class="netin" placeholder="Nome da sala (opcional)" maxlength="24" autocomplete="off" style="margin:0;flex:1">
-          <button id="btnCreate" class="chip">Criar sala</button>
-        </div>
-        <div id="roomList" class="roomlist"></div>
-        <div id="netMsg" class="help"></div>
-        <details class="help"><summary>Endereço do servidor</summary>
-          <input id="netUrl" class="netin" style="margin-top:6px" autocomplete="off">
-        </details>
-      </div>
       <div class="help">
         <b>PC:</b> WASD mover · Shift correr · Espaço pular · Clique atirar · R (segurar) reparar · Esc pausa · B debug<br>
         <b>Celular:</b> joystick à esquerda (empurre até o fim para correr) · arraste à direita para mirar
       </div>
+    </div>
+  </div>
+
+  <div id="lobby" class="overlay" hidden>
+    <div class="card">
+      <h2>SALAS ONLINE</h2>
+      <div class="row">
+        <input id="roomName" class="netin" placeholder="Nome da sua sala (opcional)" maxlength="24" autocomplete="off" style="margin:0;flex:1">
+        <button id="btnCreate" class="chip">Criar sala</button>
+      </div>
+      <div class="row" style="justify-content:space-between;margin:8px 0 2px">
+        <span class="help" id="lobbyCount"></span>
+        <button id="btnRefresh" class="chip">Atualizar</button>
+      </div>
+      <div id="roomList" class="roomlist"></div>
+      <div id="netMsg" class="help"></div>
+      <details class="help" style="margin-top:8px"><summary>Endereço do servidor</summary>
+        <input id="netUrl" class="netin" style="margin-top:6px" autocomplete="off">
+      </details>
+      <button id="btnLobbyBack" class="primary" style="margin-top:12px">VOLTAR</button>
     </div>
   </div>
 
@@ -1824,6 +1834,12 @@ class Game {
 
   setLobbyView() { this.$('roomList').hidden = this.inRoom; }
 
+  openLobby() {
+    this.$('lobby').hidden = false;
+    this.lobbyConnect();
+    this.refreshRooms();
+  }
+
   netUrl() {
     const url = this.$('netUrl').value.trim();
     if (!/^wss?:\/\//.test(url)) { this.netStatus('Endereço do servidor inválido.'); return null; }
@@ -1880,6 +1896,7 @@ class Game {
   renderRooms(rooms) {
     const box = this.$('roomList');
     box.textContent = '';
+    this.$('lobbyCount').textContent = rooms.length ? `${rooms.length} sala(s) aberta(s)` : '';
     if (!rooms.length) {
       const p = document.createElement('div');
       p.className = 'help';
@@ -1891,7 +1908,7 @@ class Game {
       const row = document.createElement('div');
       row.className = 'roomrow';
       const info = document.createElement('span');
-      info.textContent = `${r.name} · ${r.count}/${r.max}${r.playing ? ' · jogando' : ''}`;
+      info.textContent = `${r.name || 'Sala'} · ${r.count}/${r.max}${r.playing ? ' · jogando' : ''}`;
       const btn = document.createElement('button');
       btn.className = 'chip';
       btn.textContent = r.count >= r.max ? 'Cheia' : 'Entrar';
@@ -1912,9 +1929,9 @@ class Game {
     if (m.type === 'rooms') { if (!this.inRoom) this.renderRooms(m.rooms); }
     else if (m.type === 'joined') {
       this.inRoom = true; this.roomName = m.name; this.setLobbyView();
-      this.netStatus(`Na sala "${m.name}". Esperando o adversário… (${m.count}/5)`);
+      this.netStatus(`Na sala "${m.name || 'Sala'}". Esperando o adversário… (${m.count}/5)`);
     } else if (m.type === 'roster' && this.inRoom && !this.session.remote) {
-      this.netStatus(`Na sala "${this.roomName}". Esperando o adversário… (${m.count}/5)`);
+      this.netStatus(`Na sala "${this.roomName || 'Sala'}". Esperando o adversário… (${m.count}/5)`);
     } else if (m.type === 'error') {
       this.inRoom = false; this.setLobbyView(); this.netStatus(m.msg); this.refreshRooms();
     } else if (m.type === 'start') this.startOnline();
@@ -1961,6 +1978,9 @@ class Game {
     click('btnPause', () => this.pause());
     click('btnRespawn', () => this.respawn());
     click('btnCreate', () => this.createRoom());
+    click('btnLobby', () => this.openLobby());
+    click('btnRefresh', () => { this.lobbyConnect(); this.refreshRooms(); });
+    click('btnLobbyBack', () => { this.$('lobby').hidden = true; });
     try { this.$('netUrl').value = localStorage.getItem('mz-server') || 'wss://modulo-zero-server.onrender.com'; } catch (e) { this.$('netUrl').value = 'wss://modulo-zero-server.onrender.com'; }
     this.$('netUrl').addEventListener('change', () => { this.closeNet(); this.lobbyConnect(); });
     this.lobbyConnect();
@@ -2058,6 +2078,7 @@ class Game {
 
   play(online = false) {
     if (!online) this.closeNet();
+    this.$('lobby').hidden = true;
     this.audio.unlock();
     this.session.startMatch();
     this.state.phase = 'playing';
