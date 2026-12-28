@@ -118,6 +118,10 @@ h2{letter-spacing:3px;margin-bottom:10px}
 #death{background:rgba(40,2,10,.72)}
 #death h2{color:var(--bad)}
 
+.netin{width:100%;background:#0c1528;border:1px solid var(--line);color:#dff6ff;border-radius:8px;padding:9px;font:inherit;font-size:13px;margin-bottom:8px}
+.netin.code{text-transform:uppercase;letter-spacing:4px;text-align:center}
+.net{margin:4px 0 10px}
+.net .row{margin-bottom:6px}
 /* ---------- Debug ---------- */
 #debug{position:absolute;z-index:8;left:50%;transform:translateX(-50%);top:calc(78px + var(--sat));width:min(300px,94%);
   max-height:calc(100% - 96px);overflow:auto;touch-action:pan-y;background:rgba(6,11,22,.95);border:1px solid var(--warn);border-radius:10px;padding:8px;font-size:12px}
@@ -201,6 +205,15 @@ h2{letter-spacing:3px;margin-bottom:10px}
         <button id="mTouch" class="chip">Controles touch: Não</button>
       </div>
       <label class="sens">Sensibilidade <input class="sensRange" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
+      <div class="net">
+        <input id="netUrl" class="netin" placeholder="Endereço do servidor (wss://...)" autocomplete="off">
+        <div class="row">
+          <input id="netCode" class="netin code" placeholder="CÓDIGO" maxlength="4" autocomplete="off" style="width:120px;margin:0">
+          <button id="btnJoin" class="chip">Entrar</button>
+          <button id="btnCreate" class="chip">Criar sala</button>
+        </div>
+        <div id="netMsg" class="help"></div>
+      </div>
       <div class="help">
         <b>PC:</b> WASD mover · Shift correr · Espaço pular · Clique atirar · R (segurar) reparar · Esc pausa · B debug<br>
         <b>Celular:</b> joystick à esquerda (empurre até o fim para correr) · arraste à direita para mirar
@@ -614,7 +627,10 @@ class CombatSystem {
       shooterId: robot.id, weapon: w.name, recoil: w.recoil, origin, end: res.point,
       surface: res.hit ? 'robot' : res.dist < 79.9 ? 'world' : 'none',
     });
-    if (res.hit) this.applyDamage(res.hit.robot, res.hit.part, w.damage, robot.id, res.point);
+    if (res.hit) {
+      if (this.onRemoteHit && robot.id === 'player' && res.hit.robot.id === 'bot') this.onRemoteHit(res.hit.part, w.damage);
+      this.applyDamage(res.hit.robot, res.hit.part, w.damage, robot.id, res.point);
+    }
   }
 
   applyDamage(target, part, amount, sourceId, point) {
@@ -814,6 +830,7 @@ class LocalSession {
   constructor(gameState, arena, events) {
     this.state = gameState; this.arena = arena; this.events = events;
     this.combat = new CombatSystem(arena, events);
+    this.remote = false;   // true quando o bot é outro jogador (online)
     const { player, bot } = gameState.robots;
     this.ai = new BotAI(bot, player, arena);
     // Um bot atingido passa a saber de onde veio o tiro.
@@ -867,16 +884,16 @@ class LocalSession {
   }
 
   step(dt, playerCmd) {
-    const { player, bot } = this.state.robots, list = [player, bot];
+    const { player, bot } = this.state.robots, list = this.remote ? [player] : [player, bot];
     player.savePrevious(); bot.savePrevious();
     const cmds = {
       player: playerCmd || this.idle(player),
       bot: this.state.botMode === 'active' ? this.ai.think(dt) : this.idle(bot),
     };
     for (const r of list) if (r.state.alive) r.move(cmds[r.id], dt, this.arena, this.events);
-    this.separate(player, bot);
+    if (!this.remote) this.separate(player, bot);
     for (const r of list) this.combat.update(r, cmds[r.id], dt, list);
-    if (!bot.state.alive && (bot.state.respawnTimer -= dt) <= 0) this.resetBot();
+    if (!this.remote && !bot.state.alive && (bot.state.respawnTimer -= dt) <= 0) this.resetBot();
     this.state.tick++;
   }
 
@@ -1686,6 +1703,11 @@ class Game {
     this.audio = new AudioSystem();
     this.hud = new HUD();
     this.paused = false;
+    this.net = null; this.netCode = '';
+    this.session.combat.onRemoteHit = (part, amount) => {
+      if (this.session.remote) this.sendNet({ type: 'hit', part, amount });
+    };
+    setInterval(() => this.sendState(), 50);
     this.recoil = 0; this.sway = { yaw: 0, pitch: 0 };
     this.acc = 0; this.time = 0; this.last = performance.now();
     this.fpsFrames = 0; this.fpsTime = 0; this.slowSeconds = 0;
@@ -1781,6 +1803,85 @@ class Game {
     });
   }
 
+  // ---- Online: 1x1 com o slot do bot. O servidor aceita salas de até 5.
+  sendNet(msg) { if (this.net && this.net.readyState === 1) this.net.send(JSON.stringify(msg)); }
+
+  sendState() {
+    if (!this.session.remote) return;
+    const s = this.state.robots.player.state;
+    this.sendNet({ type: 'state', st: {
+      x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, alive: s.alive, parts: s.parts,
+      isDraining: s.isDraining, isRepairing: s.isRepairing, moving: s.moving,
+      sprinting: s.sprinting, grounded: s.grounded, reserveEnergy: s.reserveEnergy } });
+  }
+
+  netStatus(text) { this.$('netMsg').textContent = text; }
+
+  netConnect(create) {
+    const url = this.$('netUrl').value.trim();
+    const code = this.$('netCode').value.trim().toUpperCase();
+    if (!/^wss?:\/\//.test(url)) return this.netStatus('Cole o endereço do servidor, que começa com wss://');
+    if (!create && code.length !== 4) return this.netStatus('O código tem 4 caracteres.');
+    try { localStorage.setItem('mz-server', url); } catch (e) { /* sem armazenamento */ }
+    this.closeNet();
+    let ws;
+    try { ws = new WebSocket(url); } catch (e) { return this.netStatus('Endereço inválido.'); }
+    this.net = ws;
+    this.netStatus('Conectando…');
+    ws.onopen = () => ws.send(JSON.stringify(create ? { type: 'create' } : { type: 'join', code }));
+    ws.onmessage = (e) => { try { this.netMessage(JSON.parse(e.data)); } catch (err) { console.error(err); } };
+    ws.onerror = () => { if (this.net === ws) this.netStatus('Não conectou. Se o servidor estava dormindo, espere 30 s e tente de novo.'); };
+    ws.onclose = () => {
+      if (this.net !== ws) return;
+      this.net = null; this.session.remote = false;
+      this.netStatus('Conexão encerrada.');
+      if (this.state.phase === 'playing') this.hud.toast('CONEXÃO PERDIDA', 'alert');
+    };
+  }
+
+  closeNet() {
+    const ws = this.net;
+    this.net = null; this.session.remote = false;
+    if (ws) ws.close();
+  }
+
+  netMessage(m) {
+    if (m.type === 'joined') this.netCode = m.code, this.netStatus(`Sala ${m.code}. Mande o código para o adversário e espere ele entrar.`);
+    else if (m.type === 'roster' && !this.session.remote) this.netStatus(`Sala ${this.netCode || ''}: ${m.count}/5 jogadores.`);
+    else if (m.type === 'error') this.netStatus(m.msg);
+    else if (m.type === 'start') this.startOnline();
+    else if (m.type === 'state') this.applyRemote(m.st);
+    else if (m.type === 'hit' && this.session.remote && this.state.phase === 'playing') {
+      this.session.combat.applyDamage(this.state.robots.player, m.part, m.amount, 'bot', null);
+    } else if (m.type === 'left' && this.session.remote) {
+      this.hud.toast('ADVERSÁRIO SAIU', 'alert');
+      this.state.robots.bot.state.alive = false;
+    }
+  }
+
+  startOnline() {
+    this.session.remote = true;
+    this.play(true);
+    this.hud.toast('PARTIDA ONLINE', 'good');
+  }
+
+  // O estado do adversário chega pela rede e substitui o bot local.
+  applyRemote(st) {
+    if (!this.session.remote) return;
+    const b = this.state.robots.bot.state;
+    const wasAlive = b.alive;
+    b.px = b.x; b.py = b.y; b.pz = b.z;
+    Object.assign(b, { x: st.x, y: st.y, z: st.z, yaw: st.yaw, pitch: st.pitch, alive: st.alive,
+      isDraining: st.isDraining, isRepairing: st.isRepairing, moving: st.moving,
+      sprinting: st.sprinting, grounded: st.grounded, reserveEnergy: st.reserveEnergy });
+    b.parts = { ...st.parts };
+    if (wasAlive && !st.alive) {
+      this.state.score.player++;
+      this.audio.death();
+      this.hud.toast('ALVO ELIMINADO', 'big');
+    }
+  }
+
   // ---- Interface e fluxo de telas
   bindUI() {
     const $ = this.$;
@@ -1791,6 +1892,9 @@ class Game {
     click('btnResume', () => this.resume());
     click('btnPause', () => this.pause());
     click('btnRespawn', () => this.respawn());
+    click('btnCreate', () => this.netConnect(true));
+    click('btnJoin', () => this.netConnect(false));
+    try { this.$('netUrl').value = localStorage.getItem('mz-server') || ''; } catch (e) { /* sem armazenamento */ }
     click('pMenu', () => this.toMenu());
     for (const id of ['mMode', 'pMode', 'btnMode']) click(id, () => this.toggleBotMode());
     for (const id of ['mTouch', 'pTouch']) click(id, () => this.toggleTouch());
@@ -1852,7 +1956,7 @@ class Game {
   }
 
   refreshLabels() {
-    const mode = this.state.botMode === 'active' ? 'Ativo' : 'Estático';
+    const mode = this.session.remote ? 'Online' : this.state.botMode === 'active' ? 'Ativo' : 'Estático';
     const touch = this.input.touchMode ? 'Sim' : 'Não';
     this.$('mMode').textContent = 'Bot inimigo: ' + mode;
     this.$('pMode').textContent = 'Bot inimigo: ' + mode;
@@ -1876,12 +1980,14 @@ class Game {
   }
 
   toggleBotMode() {
+    if (this.session.remote) return;
     this.session.setBotMode(this.state.botMode === 'static' ? 'active' : 'static');
     this.refreshLabels();
     if (this.state.phase === 'playing') this.hud.toast('BOT ' + (this.state.botMode === 'active' ? 'ATIVO' : 'ESTÁTICO'), 'dim');
   }
 
-  play() {
+  play(online = false) {
+    if (!online) this.closeNet();
     this.audio.unlock();
     this.session.startMatch();
     this.state.phase = 'playing';
@@ -1930,6 +2036,7 @@ class Game {
   }
 
   toMenu() {
+    this.closeNet();
     this.state.phase = 'menu';
     this.paused = false;
     this.input.enabled = false;
