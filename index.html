@@ -1,0 +1,2044 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#060a14">
+<title>Módulo Zero</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --cyan:#3ee7ff; --ok:#35e08a; --warn:#ffd23f; --bad:#ff4d5e; --off:#4a5262;
+  --panel:rgba(8,14,28,.66); --line:rgba(62,231,255,.28);
+  --sat:env(safe-area-inset-top,0px); --sar:env(safe-area-inset-right,0px);
+  --sab:env(safe-area-inset-bottom,0px); --sal:env(safe-area-inset-left,0px);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#060a14;color:#dff6ff;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body,#app{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+#app{position:fixed;inset:0}
+[hidden]{display:none !important}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:none}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+/* Interferência do visor destruído: cobre metade da tela */
+#static{position:absolute;left:0;top:0;width:50%;height:100%;image-rendering:pixelated;opacity:.62;
+  pointer-events:none;z-index:1;border-right:2px solid rgba(160,240,255,.5)}
+#vignette{position:absolute;inset:0;pointer-events:none;z-index:2;opacity:0;
+  background:radial-gradient(ellipse at center,transparent 45%,rgba(255,30,60,.75) 100%)}
+
+/* ---------- HUD ---------- */
+#hud{position:absolute;inset:0;pointer-events:none;z-index:4}
+.panel{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 8px;width:104px;text-align:center}
+.tl{left:calc(8px + var(--sal));top:calc(8px + var(--sat))}
+.tr{right:calc(8px + var(--sar));top:calc(8px + var(--sat))}
+.ptitle{font-size:10px;letter-spacing:2px;opacity:.75}
+.sil{width:62px;height:86px;display:block;margin:4px auto}
+.sil [data-part]{fill:var(--ok);stroke:rgba(255,255,255,.35);stroke-width:1;transition:fill .15s}
+.sil [data-part].warn{fill:var(--warn)}
+.sil [data-part].bad{fill:var(--bad)}
+.sil [data-part].off{fill:var(--off);stroke:var(--bad);stroke-dasharray:3 2}
+.bar{height:7px;background:rgba(255,255,255,.12);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--cyan)}
+.bar.drain i{background:var(--bad);animation:blink .5s infinite alternate}
+.blabel{font-size:9px;letter-spacing:1px;margin-top:3px;opacity:.85}
+@keyframes blink{to{opacity:.35}}
+
+#topbar{position:absolute;top:calc(8px + var(--sat));left:50%;transform:translateX(-50%);
+  width:calc(100% - 250px);max-width:420px;text-align:center}
+#score{font-size:12px;letter-spacing:2px;margin-bottom:6px;text-shadow:0 1px 3px #000}
+#score b{font-size:17px;color:var(--cyan)}
+.row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:6px 11px;font-size:12px;pointer-events:auto;white-space:nowrap}
+.chip:active,.chip.on{background:rgba(62,231,255,.25)}
+
+#crosshair{position:absolute;left:50%;top:50%;--gap:5px}
+#crosshair i{position:absolute;background:#eaffff;box-shadow:0 0 3px #000}
+#crosshair i:nth-child(1){width:2px;height:8px;left:-1px;top:calc(-8px - var(--gap))}
+#crosshair i:nth-child(2){width:2px;height:8px;left:-1px;top:var(--gap)}
+#crosshair i:nth-child(3){height:2px;width:8px;top:-1px;left:calc(-8px - var(--gap))}
+#crosshair i:nth-child(4){height:2px;width:8px;top:-1px;left:var(--gap)}
+#crosshair b{position:absolute;width:3px;height:3px;left:-1.5px;top:-1.5px;border-radius:2px;background:var(--cyan)}
+#hitmarker{position:absolute;left:50%;top:50%;opacity:0;--c:#fff}
+#hitmarker i{position:absolute;width:11px;height:3px;background:var(--c);left:-5.5px;top:-1.5px;box-shadow:0 0 4px var(--c)}
+#hitmarker i:nth-child(1){transform:translate(-11px,-11px) rotate(45deg)}
+#hitmarker i:nth-child(2){transform:translate(11px,-11px) rotate(-45deg)}
+#hitmarker i:nth-child(3){transform:translate(-11px,11px) rotate(-45deg)}
+#hitmarker i:nth-child(4){transform:translate(11px,11px) rotate(45deg)}
+
+#dmgDir{position:absolute;left:50%;top:50%;opacity:0}
+#dmgDir i{position:absolute;left:-14px;top:-88px;border-left:14px solid transparent;border-right:14px solid transparent;border-bottom:16px solid var(--bad)}
+
+#ring{position:absolute;left:50%;top:50%;width:96px;height:96px;margin:-48px 0 0 -48px}
+#ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+#ring circle{fill:none;stroke-width:6}
+#ring .bg{stroke:rgba(0,0,0,.5)}
+#ring .fg{stroke:var(--ok);stroke-linecap:round;stroke-dasharray:213.63;stroke-dashoffset:213.63}
+#ringLabel{position:absolute;top:100px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;letter-spacing:1px;text-shadow:0 1px 3px #000}
+
+#feed{position:absolute;left:0;right:0;top:27%;text-align:center;font-weight:700;letter-spacing:1px}
+#feed div{font-size:14px;text-shadow:0 1px 4px #000;animation:feed 1.6s forwards;margin-bottom:2px}
+#feed div.big{font-size:19px;color:var(--warn)}
+#feed div.alert{font-size:17px;color:var(--bad)}
+#feed div.good{color:var(--ok)}
+#feed div.dim{color:#9aa6b8;font-size:12px}
+@keyframes feed{0%{opacity:0;transform:translateY(8px)}10%,75%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-8px)}}
+#status{position:absolute;left:50%;transform:translateX(-50%);top:calc(50% + 78px);width:min(78%,420px);
+  text-align:center;font-size:12px;font-weight:700;color:var(--warn);text-shadow:0 1px 4px #000;white-space:pre-line}
+#hint{position:absolute;left:0;right:0;bottom:calc(10px + var(--sab));text-align:center;font-size:11px;opacity:.65;text-shadow:0 1px 3px #000}
+
+/* ---------- Controles touch ---------- */
+#touch{position:absolute;inset:0;z-index:3}
+#lookZone{position:absolute;inset:0}
+#joyZone{position:absolute;left:0;bottom:0;width:44%;height:58%}
+#joyBase{position:absolute;width:118px;height:118px;border-radius:50%;border:2px solid var(--line);background:rgba(8,14,28,.4);
+  left:calc(24px + var(--sal));bottom:calc(30px + var(--sab));pointer-events:none}
+#joyKnob{position:absolute;width:52px;height:52px;left:31px;top:31px;border-radius:50%;background:rgba(62,231,255,.45);border:2px solid var(--cyan)}
+#joyBase.run #joyKnob{background:rgba(53,224,138,.7);border-color:var(--ok)}
+.tbtn{position:absolute;border-radius:50%;background:rgba(10,20,40,.6);border:2px solid var(--line);font-size:11px;font-weight:700;letter-spacing:.5px}
+.tbtn.on{background:rgba(62,231,255,.4);border-color:var(--cyan)}
+#tFire{width:92px;height:92px;right:calc(20px + var(--sar));bottom:calc(64px + var(--sab));background:rgba(255,77,94,.38);border-color:var(--bad);font-size:13px}
+#tJump{width:66px;height:66px;right:calc(124px + var(--sar));bottom:calc(22px + var(--sab))}
+#tRepair{width:68px;height:68px;right:calc(22px + var(--sar));bottom:calc(172px + var(--sab));border-color:var(--ok)}
+#tAuto{width:62px;height:62px;right:calc(126px + var(--sar));bottom:calc(108px + var(--sab));font-size:10px}
+
+/* ---------- Telas ---------- */
+.overlay{position:absolute;inset:0;z-index:6;display:flex;overflow:auto;touch-action:pan-y;background:rgba(4,8,18,.66);padding:14px}
+.card{margin:auto;width:min(440px,100%);background:rgba(9,16,32,.94);border:1px solid var(--line);border-radius:16px;padding:20px;text-align:center;box-shadow:0 0 40px rgba(62,231,255,.12)}
+h1{font-size:30px;letter-spacing:5px;font-weight:900}
+h1 span{color:var(--cyan);margin-left:10px}
+h2{letter-spacing:3px;margin-bottom:10px}
+.sub{font-size:12px;opacity:.7;margin:4px 0 14px}
+.primary{display:block;width:100%;padding:13px;border-radius:10px;border:0;background:linear-gradient(90deg,#1fc8e8,#4d7cff);color:#021018;font-weight:800;font-size:17px;letter-spacing:2px;margin-bottom:10px}
+.primary:disabled{filter:grayscale(1);opacity:.6;cursor:default}
+.opts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:10px}
+.sens{display:flex;align-items:center;gap:10px;font-size:12px;justify-content:center;margin:6px 0 10px}
+.help{font-size:11.5px;line-height:1.55;opacity:.75}
+#death{background:rgba(40,2,10,.72)}
+#death h2{color:var(--bad)}
+
+/* ---------- Debug ---------- */
+#debug{position:absolute;z-index:8;left:50%;transform:translateX(-50%);top:calc(78px + var(--sat));width:min(300px,94%);
+  max-height:calc(100% - 96px);overflow:auto;touch-action:pan-y;background:rgba(6,11,22,.95);border:1px solid var(--warn);border-radius:10px;padding:8px;font-size:12px}
+#debug .dhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;color:var(--warn);font-weight:700}
+#debug .drow{display:grid;grid-template-columns:1fr 54px 48px 52px;gap:4px;align-items:center;margin-bottom:4px}
+#debug button{background:#14203a;border:1px solid #34486e;border-radius:6px;padding:5px 7px;font-size:11px}
+#debug .row{margin-top:6px}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="view"></canvas>
+  <canvas id="static" width="96" height="128" hidden></canvas>
+  <div id="vignette"></div>
+
+  <div id="touch" hidden>
+    <div id="lookZone"></div>
+    <div id="joyZone"><div id="joyBase"><div id="joyKnob"></div></div></div>
+    <button id="tFire" class="tbtn">ATIRAR</button>
+    <button id="tJump" class="tbtn">PULAR</button>
+    <button id="tRepair" class="tbtn">REPARAR</button>
+    <button id="tAuto" class="tbtn">AUTO<br>OFF</button>
+  </div>
+
+  <div id="hud" hidden>
+    <div class="panel tl">
+      <div class="ptitle">VOCÊ</div>
+      <!-- visto de costas: seu braço direito fica à direita -->
+      <svg id="selfSil" class="sil" viewBox="0 0 60 84">
+        <rect data-part="visor" x="22" y="2" width="16" height="14" rx="3"/>
+        <rect data-part="core" x="18" y="19" width="24" height="29" rx="3"/>
+        <rect data-part="leftArm" x="6" y="20" width="9" height="31" rx="3"/>
+        <rect data-part="rightArm" x="45" y="20" width="9" height="31" rx="3"/>
+        <path data-part="legs" d="M19 51h10v31H19z M31 51h10v31H31z"/>
+      </svg>
+      <div id="selfBar" class="bar"><i id="selfFill"></i></div>
+      <div class="blabel">RESERVA <b id="selfRes">100</b></div>
+    </div>
+    <div class="panel tr">
+      <div class="ptitle">ALVO</div>
+      <!-- visto de frente: o braço direito do alvo aparece à sua esquerda -->
+      <svg id="botSil" class="sil" viewBox="0 0 60 84">
+        <rect data-part="visor" x="22" y="2" width="16" height="14" rx="3"/>
+        <rect data-part="core" x="18" y="19" width="24" height="29" rx="3"/>
+        <rect data-part="rightArm" x="6" y="20" width="9" height="31" rx="3"/>
+        <rect data-part="leftArm" x="45" y="20" width="9" height="31" rx="3"/>
+        <path data-part="legs" d="M19 51h10v31H19z M31 51h10v31H31z"/>
+      </svg>
+      <div id="botBar" class="bar"><i id="botFill"></i></div>
+      <div class="blabel" id="botStatus">ONLINE</div>
+    </div>
+
+    <div id="topbar">
+      <div id="score">VOCÊ <b id="scoreP">0</b> × <b id="scoreB">0</b> BOT</div>
+      <div class="row">
+        <button id="btnMode" class="chip">Bot: Estático</button>
+        <button id="btnDebug" class="chip">Debug</button>
+        <button id="btnPause" class="chip" aria-label="Pausar">II</button>
+      </div>
+    </div>
+
+    <div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+    <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+    <div id="dmgDir"><i></i></div>
+    <div id="ring" hidden>
+      <svg viewBox="0 0 80 80"><circle class="bg" cx="40" cy="40" r="34"/><circle id="ringFg" class="fg" cx="40" cy="40" r="34"/></svg>
+      <div id="ringLabel"></div>
+    </div>
+    <div id="feed"></div>
+    <div id="status"></div>
+    <div id="hint"></div>
+  </div>
+
+  <div id="menu" class="overlay">
+    <div class="card">
+      <h1>MÓDULO<span>ZERO</span></h1>
+      <p class="sub">Duelo de robôs com dano localizado em 5 módulos</p>
+      <button id="btnPlay" class="primary" disabled>CARREGANDO…</button>
+      <div class="opts">
+        <button id="mMode" class="chip">Bot inimigo: Estático</button>
+        <button id="mTouch" class="chip">Controles touch: Não</button>
+      </div>
+      <label class="sens">Sensibilidade <input class="sensRange" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
+      <div class="help">
+        <b>PC:</b> WASD mover · Shift correr · Espaço pular · Clique atirar · R (segurar) reparar · Esc pausa · B debug<br>
+        <b>Celular:</b> joystick à esquerda (empurre até o fim para correr) · arraste à direita para mirar
+      </div>
+    </div>
+  </div>
+
+  <div id="pause" class="overlay" hidden>
+    <div class="card">
+      <h2>PAUSADO</h2>
+      <button id="btnResume" class="primary">CONTINUAR</button>
+      <div class="opts">
+        <button id="pMode" class="chip"></button>
+        <button id="pTouch" class="chip"></button>
+        <button id="pDebug" class="chip">Painel de debug</button>
+        <button id="pSound" class="chip">Som: Sim</button>
+        <button id="pMenu" class="chip">Menu principal</button>
+      </div>
+      <label class="sens">Sensibilidade <input class="sensRange" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
+    </div>
+  </div>
+
+  <div id="death" class="overlay" hidden>
+    <div class="card">
+      <h2>ENERGIA ESGOTADA</h2>
+      <p class="sub">Seu núcleo apagou antes da estabilização.</p>
+      <button id="btnRespawn" class="primary">REAPARECER</button>
+    </div>
+  </div>
+
+  <div id="debug" hidden>
+    <div class="dhead"><span>DEBUG · <span id="fps">-- fps</span></span><button id="dClose">Fechar</button></div>
+    <div id="dRows"></div>
+    <div class="row"><button id="dHeal">Restaurar meus módulos (0)</button><button id="dReset">Resetar bot (9)</button></div>
+  </div>
+
+  <div id="loaderr" class="overlay" hidden>
+    <div class="card">
+      <h2>NÃO FOI POSSÍVEL INICIAR</h2>
+      <p class="help" id="loaderrMsg">O Three.js não carregou. A primeira execução precisa de internet para baixar a biblioteca do CDN. Conecte-se e recarregue a página.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Vigia de carregamento: roda mesmo se o módulo abaixo falhar ao importar o CDN.
+  window.__booted = false;
+  setTimeout(function () {
+    if (!window.__booted) document.getElementById('loaderr').hidden = false;
+  }, 12000);
+</script>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+/* =====================================================================
+   ÍNDICE
+   1. CONFIG e utilitários
+   2. LÓGICA PURA (sem DOM e sem Three.js; pode rodar num servidor Node):
+      EventBus, Arena, RobotEntity, CombatSystem, BotAI, GameState, LocalSession
+   3. APRESENTAÇÃO: SceneView (RobotView, Effects), AudioSystem, HUD
+   4. ENTRADA: InputController
+   5. Game (liga tudo)
+   ===================================================================== */
+
+// ---------------------------------------------------------------- 1. CONFIG
+const CONFIG = {
+  step: 1 / 60,
+  arenaHalf: 20,
+  body: { radius: 0.42, height: 2.02, eye: 1.7 },
+  gravity: 19,
+  walkSpeed: 5, sprintSpeed: 8, limpSpeed: 1.6, repairSpeedFactor: 0.3,
+  jumpVelocity: 6.6,
+  hop: { vy: 3.8, impulse: 4.5, cooldown: 0.65 },
+  repairDuration: 2.5,
+  drainPerSec: 8,            // 100 de reserva = 12,5 s
+  reserveRegenPerSec: 0,     // a reserva só volta no respawn
+  coreRestoreRatio: 0.5,
+  respawnDelay: 3,
+  weapons: {
+    main: { damage: 10, interval: 0.17, spread: 0.006, recoil: 0.011 },
+    aux:  { damage: 7,  interval: 0.34, spread: 0.012, recoil: 0.009 },
+  },
+  leftArmPenalty: { spreadMul: 4, spreadAdd: 0.01, intervalMul: 1.35, recoilMul: 2.5 },
+  playerProfile: { spreadAdd: 0, intervalMul: 1, damageScale: 1 },
+  botProfile:    { spreadAdd: 0.022, intervalMul: 2.8, damageScale: 0.8 },
+  bot: { reaction: 0.6, turnRate: 4.5 },
+};
+
+const PART_KEYS = ['visor', 'rightArm', 'leftArm', 'legs', 'core'];
+const PARTS = {
+  visor:    { max: 40,  name: 'VISOR',      broken: 'VISOR DESTRUÍDO!',      self: 'SEU VISOR FOI DESTRUÍDO!',      color: 0x22e5ff },
+  rightArm: { max: 60,  name: 'BRAÇO DIR.', broken: 'BRAÇO DIR. DESTRUÍDO!', self: 'SEU BRAÇO DIR. FOI DESTRUÍDO!', color: 0xff9a2e },
+  leftArm:  { max: 60,  name: 'BRAÇO ESQ.', broken: 'BRAÇO ESQ. DESTRUÍDO!', self: 'SEU BRAÇO ESQ. FOI DESTRUÍDO!', color: 0xb96bff },
+  legs:     { max: 70,  name: 'PERNAS',     broken: 'PERNAS DESTRUÍDAS!',    self: 'SUAS PERNAS FORAM DESTRUÍDAS!', color: 0x3f7dff },
+  core:     { max: 100, name: 'NÚCLEO',     broken: 'NÚCLEO DESTRUÍDO!',     self: 'SEU NÚCLEO FOI DESTRUÍDO!',     color: 0xff4f7a },
+};
+
+// Hitboxes em espaço local do robô: [cx, cy, cz, largura, altura, profundidade].
+// Frente = -Z, direita do robô = +X. O visual é construído a partir desta mesma tabela.
+const HITBOXES = {
+  visor:    [[0, 1.83, 0, 0.44, 0.38, 0.42]],
+  core:     [[0, 1.26, 0, 0.74, 0.68, 0.46]],
+  rightArm: [[0.55, 1.22, 0, 0.26, 0.76, 0.30]],
+  leftArm:  [[-0.55, 1.22, 0, 0.26, 0.76, 0.30]],
+  legs:     [[0.2, 0.45, 0, 0.28, 0.90, 0.34], [-0.2, 0.45, 0, 0.28, 0.90, 0.34]],
+};
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const rand = (a, b) => a + Math.random() * (b - a);
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+function aimDirection(yaw, pitch, spread = 0) {
+  const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
+  let x = -sy * cp, y = sp, z = -cy * cp;
+  if (spread > 0) {
+    const r = spread * Math.sqrt(Math.random()), a = Math.random() * Math.PI * 2;
+    const u = Math.cos(a) * r, v = Math.sin(a) * r;
+    // direita = (cy,0,-sy) ; cima = (sy*sp, cp, cy*sp)
+    x += cy * u + sy * sp * v;
+    y += cp * v;
+    z += -sy * u + cy * sp * v;
+  }
+  const len = Math.hypot(x, y, z);
+  return { x: x / len, y: y / len, z: z / len };
+}
+
+// Interseção raio x AABB (método das fatias). Retorna a distância ou Infinity.
+function rayBox(o, d, min, max) {
+  let tmin = 0, tmax = Infinity;
+  for (const k of ['x', 'y', 'z']) {
+    if (Math.abs(d[k]) < 1e-9) {
+      if (o[k] < min[k] || o[k] > max[k]) return Infinity;
+      continue;
+    }
+    let a = (min[k] - o[k]) / d[k], b = (max[k] - o[k]) / d[k];
+    if (a > b) { const t = a; a = b; b = t; }
+    if (a > tmin) tmin = a;
+    if (b < tmax) tmax = b;
+    if (tmin > tmax) return Infinity;
+  }
+  return tmin;
+}
+
+// Leva o raio para o espaço local do robô e testa as 5 hitboxes; vence a mais próxima.
+function raycastRobot(origin, dir, st) {
+  const c = Math.cos(st.yaw), s = Math.sin(st.yaw);
+  const px = origin.x - st.x, py = origin.y - st.y, pz = origin.z - st.z;
+  const o = { x: px * c - pz * s, y: py, z: px * s + pz * c };
+  const d = { x: dir.x * c - dir.z * s, y: dir.y, z: dir.x * s + dir.z * c };
+  let best = Infinity, part = null;
+  for (const key of PART_KEYS) {
+    for (const [cx, cy, cz, sx, sy, sz] of HITBOXES[key]) {
+      const t = rayBox(o, d,
+        { x: cx - sx / 2, y: cy - sy / 2, z: cz - sz / 2 },
+        { x: cx + sx / 2, y: cy + sy / 2, z: cz + sz / 2 });
+      if (t < best) { best = t; part = key; }
+    }
+  }
+  return { t: best, part };
+}
+
+// Centro (em mundo) da primeira hitbox de um módulo.
+function partCenter(st, part) {
+  const [cx, cy, cz] = HITBOXES[part][0];
+  const c = Math.cos(st.yaw), s = Math.sin(st.yaw);
+  return { x: st.x + cx * c + cz * s, y: st.y + cy, z: st.z - cx * s + cz * c };
+}
+
+// ---------------------------------------------------------------- 2. LÓGICA
+class EventBus {
+  constructor() { this.map = new Map(); }
+  on(type, fn) { if (!this.map.has(type)) this.map.set(type, []); this.map.get(type).push(fn); }
+  emit(type, data) { const list = this.map.get(type); if (list) for (const fn of list) fn(data); }
+}
+
+class Arena {
+  constructor(half) {
+    this.half = half;
+    this.wallHeight = 5;
+    this.boxes = [];
+    const add = (cx, cz, sx, sy, sz, kind) => this.boxes.push({
+      kind, min: { x: cx - sx / 2, y: 0, z: cz - sz / 2 }, max: { x: cx + sx / 2, y: sy, z: cz + sz / 2 },
+    });
+    const h = this.wallHeight;
+    add(0, -half - 0.5, half * 2 + 2, h, 1, 'wall');
+    add(0, half + 0.5, half * 2 + 2, h, 1, 'wall');
+    add(-half - 0.5, 0, 1, h, half * 2, 'wall');
+    add(half + 0.5, 0, 1, h, half * 2, 'wall');
+    add(0, -3, 5, 2.6, 1.2, 'block');
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(9 * sx, 9 * sz, 2, 5, 2, 'pillar');
+    for (const s of [-1, 1]) {
+      add(6.5 * s, 3, 1.2, 1.05, 4, 'low');
+      add(5 * s, -11, 3.5, 1.05, 1.4, 'low');
+      add(14 * s, -4, 2, 2.2, 3, 'block');
+      add(13 * s, 10, 3, 1.05, 1.6, 'low');
+    }
+    this.spawns = [
+      { x: 0, z: 16, yaw: 0 }, { x: 0, z: -16, yaw: Math.PI },
+      { x: 17, z: 0, yaw: Math.PI / 2 }, { x: -17, z: 0, yaw: -Math.PI / 2 },
+    ];
+    this.waypoints = [
+      [0, -7], [-5, -7], [5, -7], [-12, -13], [12, -13], [0, -15], [-11, 0], [11, 0], [-3, 1], [3, 1],
+      [-10, 5], [10, 5], [0, 8], [-16, 14], [16, 14], [0, 13], [-7, 13], [7, 13], [-17, -9], [17, -9],
+    ].map(([x, z]) => ({ x, z }));
+    this.links = this.waypoints.map((a, i) =>
+      this.waypoints.map((b, j) => j).filter((j) => j !== i && this.segmentClear(a, this.waypoints[j])));
+  }
+
+  overlaps(x, y, z, b, r, h) {
+    const e = 1e-4;
+    return x + r > b.min.x + e && x - r < b.max.x - e &&
+           y + h > b.min.y + e && y < b.max.y - e &&
+           z + r > b.min.z + e && z - r < b.max.z - e;
+  }
+
+  // Move um corpo AABB em um único eixo e resolve a colisão.
+  moveAxis(s, axis, delta) {
+    if (!delta) return;
+    const { radius: r, height: h } = CONFIG.body;
+    s[axis] += delta;
+    if (axis === 'y' && s.y <= 0) { s.y = 0; s.vy = 0; s.grounded = true; }
+    for (const b of this.boxes) {
+      if (!this.overlaps(s.x, s.y, s.z, b, r, h)) continue;
+      if (axis === 'y') {
+        if (delta < 0) { s.y = b.max.y; s.grounded = true; } else s.y = b.min.y - h;
+        s.vy = 0;
+      } else {
+        s[axis] = delta > 0 ? b.min[axis] - r : b.max[axis] + r;
+      }
+    }
+  }
+
+  raycast(o, d, maxDist = 80) {
+    let best = maxDist;
+    if (d.y < -1e-6) best = Math.min(best, -o.y / d.y);
+    for (const b of this.boxes) best = Math.min(best, rayBox(o, d, b.min, b.max));
+    return best;
+  }
+
+  lineOfSight(a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, dist = Math.hypot(dx, dy, dz);
+    if (dist < 1e-3) return true;
+    return this.raycast(a, { x: dx / dist, y: dy / dist, z: dz / dist }, dist) >= dist - 1e-3;
+  }
+
+  segmentClear(a, b, pad = 0.46) {
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.2));
+    for (let i = 0; i <= n; i++) {
+      const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n;
+      for (const bx of this.boxes) {
+        if (x > bx.min.x - pad && x < bx.max.x + pad && z > bx.min.z - pad && z < bx.max.z + pad) return false;
+      }
+    }
+    return true;
+  }
+
+  nearestWaypoint(p) {
+    let best = -1, bd = Infinity, any = 0, ad = Infinity;
+    this.waypoints.forEach((w, i) => {
+      const d = Math.hypot(w.x - p.x, w.z - p.z);
+      if (d < ad) { ad = d; any = i; }
+      if (d < bd && this.segmentClear(p, w)) { bd = d; best = i; }
+    });
+    return best >= 0 ? best : any;
+  }
+
+  // Busca em largura no grafo de waypoints.
+  findPath(from, goal) {
+    const start = this.nearestWaypoint(from);
+    const prev = new Map([[start, -1]]), queue = [start];
+    while (queue.length) {
+      const cur = queue.shift();
+      if (cur === goal) break;
+      for (const n of this.links[cur]) if (!prev.has(n)) { prev.set(n, cur); queue.push(n); }
+    }
+    if (!prev.has(goal)) return [this.waypoints[start]];
+    const path = [];
+    for (let i = goal; i !== -1; i = prev.get(i)) path.unshift(this.waypoints[i]);
+    return path;
+  }
+
+  randomPath(from) {
+    return this.findPath(from, Math.floor(Math.random() * this.waypoints.length));
+  }
+
+  // Caminho até o waypoint mais próximo sem linha de visão para o inimigo.
+  pathToCover(from, enemyEye) {
+    let best = -1, bd = Infinity;
+    this.waypoints.forEach((w, i) => {
+      const d = Math.hypot(w.x - from.x, w.z - from.z);
+      if (d < bd && !this.lineOfSight(enemyEye, { x: w.x, y: 1.3, z: w.z })) { bd = d; best = i; }
+    });
+    return best < 0 ? this.randomPath(from) : this.findPath(from, best);
+  }
+}
+
+class RobotEntity {
+  constructor(id, profile) {
+    this.id = id;
+    this.profile = profile;
+    this.state = {};
+    this.reset({ x: 0, z: 0, yaw: 0 });
+  }
+
+  // Estado plano e serializável: é exatamente isto que um servidor precisa sincronizar.
+  reset(spawn) {
+    Object.assign(this.state, {
+      id: this.id,
+      x: spawn.x, y: 0, z: spawn.z, px: spawn.x, py: 0, pz: spawn.z,
+      vy: 0, ix: 0, iz: 0, yaw: spawn.yaw, pitch: 0, grounded: true, sprinting: false, moving: false,
+      parts: { visor: 40, rightArm: 60, leftArm: 60, legs: 70, core: 100 },
+      reserveEnergy: 100, isDraining: false, isRepairing: false,
+      repairTime: 0, repairLatch: false, fireCooldown: 0, hopCooldown: 0,
+      alive: true, respawnTimer: 0,
+    });
+  }
+
+  eye() { return { x: this.state.x, y: this.state.y + CONFIG.body.eye, z: this.state.z }; }
+
+  savePrevious() { const s = this.state; s.px = s.x; s.py = s.y; s.pz = s.z; }
+
+  move(cmd, dt, arena, events) {
+    const s = this.state;
+    s.yaw = cmd.yaw; s.pitch = cmd.pitch;
+    const legsOut = s.parts.legs <= 0;
+    let mx = cmd.moveX, my = cmd.moveY;
+    const len = Math.hypot(mx, my);
+    if (len > 1) { mx /= len; my /= len; }
+    s.moving = len > 0.1;
+    s.sprinting = !!cmd.sprint && my > 0.3 && !legsOut && !s.isDraining && !s.isRepairing;
+    let speed = legsOut ? CONFIG.limpSpeed : s.sprinting ? CONFIG.sprintSpeed : CONFIG.walkSpeed;
+    if (s.isRepairing) speed *= CONFIG.repairSpeedFactor;
+
+    const sin = Math.sin(s.yaw), cos = Math.cos(s.yaw);
+    const dx = -sin * my + cos * mx, dz = -cos * my - sin * mx;
+
+    s.hopCooldown = Math.max(0, s.hopCooldown - dt);
+    if (cmd.jump && s.grounded && !s.isRepairing) {
+      if (!legsOut) {
+        s.vy = CONFIG.jumpVelocity; s.grounded = false;
+        events.emit('jump', { id: this.id, hop: false });
+      } else if (s.hopCooldown <= 0) {
+        // Pernas destruídas: o pulo vira um impulso curto na direção do movimento.
+        const l = Math.hypot(dx, dz);
+        if (l > 0.1) { s.ix = dx / l * CONFIG.hop.impulse; s.iz = dz / l * CONFIG.hop.impulse; }
+        s.vy = CONFIG.hop.vy; s.grounded = false; s.hopCooldown = CONFIG.hop.cooldown;
+        events.emit('jump', { id: this.id, hop: true });
+      }
+    }
+    const decay = Math.exp(-(s.grounded ? 14 : 1.2) * dt);
+    s.ix *= decay; s.iz *= decay;
+    s.vy -= CONFIG.gravity * dt;
+
+    arena.moveAxis(s, 'x', (dx * speed + s.ix) * dt);
+    arena.moveAxis(s, 'z', (dz * speed + s.iz) * dt);
+    s.grounded = false;
+    arena.moveAxis(s, 'y', s.vy * dt);
+  }
+}
+
+class CombatSystem {
+  constructor(arena, events) { this.arena = arena; this.events = events; }
+
+  update(robot, cmd, dt, robots) {
+    const s = robot.state;
+    if (!s.alive) return;
+    s.fireCooldown = Math.max(0, s.fireCooldown - dt);
+    this.updateRepair(robot, cmd, dt);
+    if (s.isDraining) {
+      s.reserveEnergy = Math.max(0, s.reserveEnergy - CONFIG.drainPerSec * dt);
+      if (s.reserveEnergy <= 0) { this.kill(robot); return; }
+    } else if (CONFIG.reserveRegenPerSec) {
+      s.reserveEnergy = Math.min(100, s.reserveEnergy + CONFIG.reserveRegenPerSec * dt);
+    }
+    if (cmd.fire && !s.isRepairing && s.fireCooldown <= 0) this.fire(robot, robots);
+  }
+
+  trace(origin, dir, shooter, robots, maxDist = 80) {
+    let dist = this.arena.raycast(origin, dir, maxDist), hit = null;
+    for (const r of robots) {
+      if (r === shooter || !r.state.alive) continue;
+      const h = raycastRobot(origin, dir, r.state);
+      if (h.t < dist) { dist = h.t; hit = { robot: r, part: h.part }; }
+    }
+    const point = { x: origin.x + dir.x * dist, y: origin.y + dir.y * dist, z: origin.z + dir.z * dist };
+    return { dist, hit, point };
+  }
+
+  weaponStats(robot) {
+    const s = robot.state, pr = robot.profile, pen = CONFIG.leftArmPenalty;
+    const name = s.parts.rightArm > 0 ? 'main' : 'aux';
+    const w = CONFIG.weapons[name];
+    const leftOut = s.parts.leftArm <= 0;
+    let spread = w.spread, interval = w.interval, recoil = w.recoil;
+    if (leftOut) {
+      spread = spread * pen.spreadMul + pen.spreadAdd;
+      interval *= pen.intervalMul;
+      recoil *= pen.recoilMul;
+    }
+    spread += pr.spreadAdd + (s.grounded ? 0 : 0.01);
+    return { name, damage: Math.round(w.damage * pr.damageScale), interval: interval * pr.intervalMul, spread, recoil };
+  }
+
+  fire(robot, robots) {
+    const s = robot.state, w = this.weaponStats(robot);
+    s.fireCooldown = w.interval;
+    const origin = robot.eye();
+    const res = this.trace(origin, aimDirection(s.yaw, s.pitch, w.spread), robot, robots);
+    this.events.emit('shot', {
+      shooterId: robot.id, weapon: w.name, recoil: w.recoil, origin, end: res.point,
+      surface: res.hit ? 'robot' : res.dist < 79.9 ? 'world' : 'none',
+    });
+    if (res.hit) this.applyDamage(res.hit.robot, res.hit.part, w.damage, robot.id, res.point);
+  }
+
+  applyDamage(target, part, amount, sourceId, point) {
+    const s = target.state;
+    if (!s.alive) return;
+    const before = s.parts[part];
+    s.parts[part] = Math.max(0, before - amount);
+    const data = { targetId: target.id, sourceId, part, point, damage: before - s.parts[part], wasBroken: before <= 0 };
+    this.events.emit('hit', data);
+    if (before > 0 && s.parts[part] === 0) {
+      this.events.emit('partBroken', data);
+      if (part === 'core' && !s.isDraining) {
+        s.isDraining = true;
+        this.events.emit('drainStart', { id: target.id });
+      }
+    }
+  }
+
+  // Prioridade: 1) Núcleo drenando  2) Pernas/Visor  3) Braços. O mais danificado primeiro.
+  nextRepairTarget(robot) {
+    const s = robot.state;
+    if (s.isDraining) return 'core';
+    const worst = (keys) => keys
+      .filter((k) => s.parts[k] < PARTS[k].max)
+      .sort((a, b) => s.parts[a] / PARTS[a].max - s.parts[b] / PARTS[b].max)[0];
+    return worst(['legs', 'visor']) || worst(['rightArm', 'leftArm']) || null;
+  }
+
+  updateRepair(robot, cmd, dt) {
+    const s = robot.state;
+    if (!cmd.repair) {
+      if (s.isRepairing) this.cancelRepair(robot);
+      s.repairLatch = false;
+      return;
+    }
+    if (s.repairLatch) return;   // precisa soltar antes de iniciar outro reparo
+    if (!s.isRepairing) {
+      if (!this.nextRepairTarget(robot)) {
+        s.repairLatch = true;
+        this.events.emit('repairNothing', { id: robot.id });
+        return;
+      }
+      s.isRepairing = true; s.repairTime = 0;
+      this.events.emit('repairStart', { id: robot.id });
+    }
+    s.repairTime += dt;
+    if (s.repairTime >= CONFIG.repairDuration - 1e-6) this.completeRepair(robot);
+  }
+
+  cancelRepair(robot) {
+    robot.state.isRepairing = false; robot.state.repairTime = 0;
+    this.events.emit('repairCancel', { id: robot.id });
+  }
+
+  completeRepair(robot) {
+    const s = robot.state, part = this.nextRepairTarget(robot);
+    s.isRepairing = false; s.repairTime = 0; s.repairLatch = true;
+    if (!part) return;
+    if (s.isDraining) {
+      s.isDraining = false;
+      s.parts.core = Math.round(PARTS.core.max * CONFIG.coreRestoreRatio);
+    } else {
+      s.parts[part] = PARTS[part].max;
+    }
+    this.events.emit('repairDone', { id: robot.id, part });
+  }
+
+  kill(robot) {
+    const s = robot.state;
+    if (s.isRepairing) this.cancelRepair(robot);
+    s.alive = false; s.isDraining = false; s.respawnTimer = CONFIG.respawnDelay;
+    this.events.emit('death', { id: robot.id });
+  }
+}
+
+// O bot gera o mesmo tipo de comando que um jogador humano geraria.
+class BotAI {
+  constructor(bot, player, arena) { this.bot = bot; this.player = player; this.arena = arena; this.reset(); }
+
+  reset() {
+    this.path = []; this.seen = 0; this.hidden = 0; this.alert = 0; this.lastKnown = null;
+    this.aimPart = 'core'; this.aimTimer = 0; this.stuckTimer = 0; this.stuckFrom = null; this.seekingCover = false;
+  }
+
+  notice(p) { this.lastKnown = { x: p.x, z: p.z }; this.alert = 3; }
+
+  pickAimPart() {
+    const table = [['core', 0.35], ['legs', 0.2], ['rightArm', 0.15], ['leftArm', 0.15], ['visor', 0.15]];
+    let r = Math.random();
+    for (const [k, w] of table) { if ((r -= w) <= 0) return k; }
+    return 'core';
+  }
+
+  think(dt) {
+    const b = this.bot.state, p = this.player.state;
+    const cmd = { moveX: 0, moveY: 0, yaw: b.yaw, pitch: 0, sprint: false, jump: false, fire: false, repair: false };
+    if (!b.alive) return cmd;
+
+    const eye = this.bot.eye();
+    const see = p.alive && (
+      this.arena.lineOfSight(eye, { x: p.x, y: p.y + 1.25, z: p.z }) ||
+      this.arena.lineOfSight(eye, { x: p.x, y: p.y + 1.85, z: p.z }));
+    if (see) { this.seen += dt; this.hidden = 0; this.notice(p); }
+    else { this.seen = 0; this.hidden += dt; this.alert -= dt; }
+
+    const needs = b.isDraining || PART_KEYS.some((k) => b.parts[k] <= 0);
+    if (needs && !this.seekingCover) { this.seekingCover = true; this.path = this.arena.pathToCover(b, this.player.eye()); }
+    if (!needs) { this.seekingCover = false; if (!this.path.length) this.path = this.arena.randomPath(b); }
+
+    // Seguir o caminho
+    let wx = 0, wz = 0;
+    if (this.path.length) {
+      const n = this.path[0], dx = n.x - b.x, dz = n.z - b.z, d = Math.hypot(dx, dz);
+      if (d < 0.6) this.path.shift(); else { wx = dx / d; wz = dz / d; }
+    }
+
+    // Mira
+    this.aimTimer -= dt;
+    if (this.aimTimer <= 0) { this.aimPart = this.pickAimPart(); this.aimTimer = rand(0.8, 1.8); }
+    let wantYaw = (wx || wz) ? Math.atan2(-wx, -wz) : b.yaw;
+    let wantPitch = 0;
+    if (see) {
+      const t = partCenter(p, this.aimPart);
+      wantYaw = Math.atan2(-(t.x - eye.x), -(t.z - eye.z));
+      wantPitch = Math.atan2(t.y - eye.y, Math.hypot(t.x - eye.x, t.z - eye.z));
+    } else if (this.alert > 0 && this.lastKnown) {
+      wantYaw = Math.atan2(-(this.lastKnown.x - b.x), -(this.lastKnown.z - b.z));
+    }
+    const diff = wrapAngle(wantYaw - b.yaw);
+    const maxTurn = CONFIG.bot.turnRate * dt;
+    cmd.yaw = b.yaw + clamp(diff, -maxTurn, maxTurn);
+    cmd.pitch = wantPitch;
+    cmd.fire = see && this.seen > CONFIG.bot.reaction && Math.abs(diff) < 0.15;
+
+    // Reparo: procura cobertura e solda
+    if (needs && !b.repairLatch &&
+        (b.isRepairing || this.hidden > 0.5 || !this.path.length || (b.isDraining && b.reserveEnergy < 70))) {
+      cmd.repair = true; cmd.fire = false; wx = 0; wz = 0;
+    }
+
+    // Converte a direção do mundo para comandos locais
+    const sin = Math.sin(cmd.yaw), cos = Math.cos(cmd.yaw), k = see && !needs ? 0.65 : 0.85;
+    cmd.moveY = (-wx * sin - wz * cos) * k;
+    cmd.moveX = (wx * cos - wz * sin) * k;
+    if (b.parts.legs <= 0 && (wx || wz) && b.grounded && b.hopCooldown <= 0) cmd.jump = true;
+
+    // Destravamento
+    if (wx || wz) {
+      this.stuckTimer += dt;
+      if (!this.stuckFrom) this.stuckFrom = { x: b.x, z: b.z };
+      if (this.stuckTimer > 1.5) {
+        if (Math.hypot(b.x - this.stuckFrom.x, b.z - this.stuckFrom.z) < 0.5) this.path = this.arena.randomPath(b);
+        this.stuckTimer = 0; this.stuckFrom = null;
+      }
+    } else { this.stuckTimer = 0; this.stuckFrom = null; }
+    return cmd;
+  }
+}
+
+class GameState {
+  constructor() {
+    this.phase = 'menu';          // 'menu' | 'playing' | 'dead'
+    this.botMode = 'static';      // 'static' | 'active'
+    this.tick = 0;
+    this.score = { player: 0, bot: 0 };
+    this.robots = {
+      player: new RobotEntity('player', CONFIG.playerProfile),
+      bot: new RobotEntity('bot', CONFIG.botProfile),
+    };
+  }
+  snapshot() {
+    const robots = {};
+    for (const [id, r] of Object.entries(this.robots)) robots[id] = { ...r.state, parts: { ...r.state.parts } };
+    return { tick: this.tick, botMode: this.botMode, score: { ...this.score }, robots };
+  }
+  applySnapshot(snap) {
+    this.tick = snap.tick; this.botMode = snap.botMode; Object.assign(this.score, snap.score);
+    for (const [id, st] of Object.entries(snap.robots)) {
+      if (this.robots[id]) Object.assign(this.robots[id].state, st, { parts: { ...st.parts } });
+    }
+  }
+}
+
+/* =====================================================================
+   >>> PONTO DE INTEGRAÇÃO MULTIPLAYER <<<
+   LocalSession é a "autoridade" da partida. O Game a comanda pelos métodos
+   públicos abaixo, escuta o EventBus e lê o GameState. session.combat só é
+   usado no cliente para consultas (tiro automático, abertura da mira, reparo).
+   Para Colyseus/Socket.io: crie uma NetworkSession com os mesmos métodos; em
+   step() envie o comando ao servidor, aplique gameState.applySnapshot(...)
+   quando o estado chegar e repasse os eventos do servidor a events.emit(...).
+   No servidor, reutilize a seção 1 (CONFIG e funções) e a seção 2 (lógica),
+   que não usam DOM nem Three.js. Hoje há exatamente dois robôs, com os ids
+   'player' e 'bot': com jogadores reais, mapeie-os para os sessionIds.
+   ===================================================================== */
+class LocalSession {
+  constructor(gameState, arena, events) {
+    this.state = gameState; this.arena = arena; this.events = events;
+    this.combat = new CombatSystem(arena, events);
+    const { player, bot } = gameState.robots;
+    this.ai = new BotAI(bot, player, arena);
+    // Um bot atingido passa a saber de onde veio o tiro.
+    events.on('hit', (e) => { if (e.targetId === 'bot') this.ai.notice(player.state); });
+  }
+
+  cancelRepair() {
+    const p = this.state.robots.player;
+    if (p.state.isRepairing) this.combat.cancelRepair(p);
+  }
+
+  healPlayer() {
+    const s = this.state.robots.player.state;
+    if (!s.alive) return false;
+    this.cancelRepair();
+    for (const k of PART_KEYS) s.parts[k] = PARTS[k].max;
+    s.reserveEnergy = 100; s.isDraining = false;
+    return true;
+  }
+
+  idle(r) {
+    return { moveX: 0, moveY: 0, yaw: r.state.yaw, pitch: r.state.pitch, sprint: false, jump: false, fire: false, repair: false };
+  }
+
+  startMatch() {
+    this.state.score.player = 0; this.state.score.bot = 0;
+    this.state.robots.player.reset({ x: 0, z: 14, yaw: 0 });
+    this.resetBot();
+  }
+
+  resetBot() {
+    const { bot, player } = this.state.robots;
+    let spawn = { x: 0, z: 4, yaw: Math.PI };          // alvo de treino, visível do início
+    if (this.state.botMode === 'active') spawn = this.farthestSpawn(player.state);
+    bot.reset(spawn);
+    this.ai.reset();
+    this.events.emit('botReset', {});
+  }
+
+  setBotMode(mode) { this.state.botMode = mode; this.resetBot(); }
+
+  farthestSpawn(from) {
+    return this.arena.spawns.reduce((a, b) =>
+      Math.hypot(b.x - from.x, b.z - from.z) > Math.hypot(a.x - from.x, a.z - from.z) ? b : a);
+  }
+
+  respawnPlayer() {
+    const { bot, player } = this.state.robots;
+    player.reset(this.farthestSpawn(bot.state));
+    this.ai.reset();
+  }
+
+  step(dt, playerCmd) {
+    const { player, bot } = this.state.robots, list = [player, bot];
+    player.savePrevious(); bot.savePrevious();
+    const cmds = {
+      player: playerCmd || this.idle(player),
+      bot: this.state.botMode === 'active' ? this.ai.think(dt) : this.idle(bot),
+    };
+    for (const r of list) if (r.state.alive) r.move(cmds[r.id], dt, this.arena, this.events);
+    this.separate(player, bot);
+    for (const r of list) this.combat.update(r, cmds[r.id], dt, list);
+    if (!bot.state.alive && (bot.state.respawnTimer -= dt) <= 0) this.resetBot();
+    this.state.tick++;
+  }
+
+  // Impede que os robôs atravessem um ao outro.
+  separate(player, bot) {
+    const a = player.state, b = bot.state;
+    if (!a.alive || !b.alive || Math.abs(a.y - b.y) >= 1.8) return;
+    let dx = a.x - b.x, dz = a.z - b.z;
+    const d = Math.hypot(dx, dz), min = CONFIG.body.radius * 2;
+    if (d >= min) return;
+    if (d < 1e-4) { dx = 0; dz = 1; } else { dx /= d; dz /= d; }
+    this.arena.moveAxis(a, 'x', dx * (min - d));
+    this.arena.moveAxis(a, 'z', dz * (min - d));
+  }
+
+  debugDamage(part, amount) {
+    this.combat.applyDamage(this.state.robots.player, part, amount, 'debug', null);
+  }
+}
+
+// ---------------------------------------------------------- 3. APRESENTAÇÃO
+function canvasTexture(size, draw, repeatX = 1, repeatY = 1) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeatX, repeatY);
+  t.anisotropy = 4;
+  return t;
+}
+
+const Textures = {
+  floor: () => canvasTexture(256, (g, s) => {
+    g.fillStyle = '#18243c'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = 'rgba(70,200,255,.22)'; g.lineWidth = 1;
+    for (let i = 0; i <= s; i += 64) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, s); g.moveTo(0, i); g.lineTo(s, i); g.stroke();
+    }
+    g.strokeStyle = 'rgba(62,231,255,.75)'; g.lineWidth = 4; g.strokeRect(0, 0, s, s);
+    g.fillStyle = 'rgba(62,231,255,.55)';
+    for (const [x, y] of [[124, 124], [0, 124], [124, 0]]) g.fillRect(x, y, 8, 8);
+  }, 10, 10),
+  wall: () => canvasTexture(256, (g, s) => {
+    g.fillStyle = '#202c48'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#3a4d78'; g.lineWidth = 6; g.strokeRect(6, 6, s - 12, s - 12);
+    g.fillStyle = '#2b3a5e'; g.fillRect(24, 40, s - 48, 90);
+    g.fillStyle = '#3ee7ff'; g.fillRect(0, 176, s, 5);
+    g.fillStyle = '#ff4f9a'; g.fillRect(40, 200, 60, 4);
+  }, 8, 1),
+  cover: () => canvasTexture(128, (g, s) => {
+    g.fillStyle = '#35486f'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#5874ad'; g.lineWidth = 8; g.strokeRect(4, 4, s - 8, s - 8);
+    g.strokeStyle = 'rgba(255,210,63,.75)'; g.lineWidth = 9;
+    for (let i = -20; i < s; i += 28) { g.beginPath(); g.moveTo(i, s - 8); g.lineTo(i + 20, s - 28); g.stroke(); }
+  }),
+  blob: () => canvasTexture(64, (g) => {
+    const r = g.createRadialGradient(32, 32, 4, 32, 32, 31);
+    r.addColorStop(0, 'rgba(0,0,0,.65)'); r.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  }),
+};
+
+class RobotView {
+  constructor(scene, effects) {
+    this.effects = effects;
+    this.root = new THREE.Group();
+    this.parts = {};
+    this.flashT = {};
+    this.smokeT = 0;
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0x061022 });
+    for (const key of PART_KEYS) {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshLambertMaterial({ color: PARTS[key].color, emissive: PARTS[key].color, emissiveIntensity: 0.22 });
+      for (const [cx, cy, cz, sx, sy, sz] of HITBOXES[key]) {
+        const geo = new THREE.BoxGeometry(sx, sy, sz);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(cx, cy, cz);
+        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat));
+        group.add(mesh);
+      }
+      this.parts[key] = { group, mat, base: new THREE.Color(PARTS[key].color) };
+      this.flashT[key] = 0;
+      this.root.add(group);
+    }
+    const box = (w, h, d, mat, x, y, z, parent) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z); parent.add(m); return m;
+    };
+    this.eyeMat = new THREE.MeshBasicMaterial({ color: 0xeaffff });
+    box(0.34, 0.09, 0.02, this.eyeMat, 0, 1.85, -0.22, this.parts.visor.group);
+    this.reactorMat = new THREE.MeshBasicMaterial({ color: 0xffd9e3 });
+    const reactor = new THREE.Mesh(new THREE.OctahedronGeometry(0.11), this.reactorMat);
+    reactor.position.set(0, 1.3, -0.25); this.parts.core.group.add(reactor);
+    this.reactor = reactor;
+
+    const dark = new THREE.MeshLambertMaterial({ color: 0x1a2236 });
+    this.gun = new THREE.Group();
+    box(0.15, 0.15, 0.46, dark, 0, 0, 0, this.gun);
+    box(0.06, 0.06, 0.18, this.eyeMat, 0, 0, -0.3, this.gun);
+    this.gun.position.set(0.55, 1.0, -0.3);
+    this.root.add(this.gun);
+
+    this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7),
+      new THREE.MeshBasicMaterial({ map: Textures.blob(), transparent: true, depthWrite: false }));
+    this.shadow.rotation.x = -Math.PI / 2;
+    scene.add(this.root, this.shadow);
+  }
+
+  flash(part) { this.flashT[part] = 0.09; }
+
+  update(st, alpha, dt, time) {
+    this.root.visible = this.shadow.visible = st.alive;
+    if (!st.alive) return;
+    const x = st.px + (st.x - st.px) * alpha, y = st.py + (st.y - st.py) * alpha, z = st.pz + (st.z - st.pz) * alpha;
+    this.root.position.set(x, y, z);
+    this.root.rotation.y = st.yaw;
+    this.shadow.position.set(x, 0.015, z);
+
+    for (const key of PART_KEYS) {
+      const p = this.parts[key], ratio = st.parts[key] / PARTS[key].max;
+      this.flashT[key] = Math.max(0, this.flashT[key] - dt);
+      if (this.flashT[key] > 0) {
+        p.mat.emissive.set(0xffffff); p.mat.emissiveIntensity = 0.9;
+      } else if (ratio <= 0) {
+        p.mat.color.set(0x23272f); p.mat.emissive.set(0x000000);
+      } else {
+        p.mat.color.copy(p.base).multiplyScalar(0.35 + 0.65 * ratio);
+        p.mat.emissive.copy(p.base); p.mat.emissiveIntensity = 0.06 + 0.18 * ratio;
+      }
+    }
+    this.eyeMat.color.set(st.parts.visor > 0 ? 0xeaffff : 0x30343c);
+    this.reactorMat.color.set(st.isDraining ? (Math.sin(time * 14) > 0 ? 0xff2040 : 0x400010) : 0xffd9e3);
+    this.reactor.rotation.y += dt * 2;
+    this.gun.position.x = st.parts.rightArm > 0 ? 0.55 : -0.55;
+    this.gun.scale.setScalar(st.parts.rightArm > 0 ? 1 : 0.75);
+    this.gun.rotation.x = st.pitch;
+
+    this.smokeT -= dt;
+    if (this.smokeT <= 0) {
+      this.smokeT = 0.14;
+      for (const key of PART_KEYS) if (st.parts[key] <= 0) this.effects.puff(partCenter(st, key));
+    }
+    if (st.isRepairing && Math.random() < 0.5) this.effects.burst(partCenter(st, 'core'), 0x8dffc0, 2, 2);
+  }
+}
+
+// Partículas (InstancedMesh) e rastros de tiro, tudo com pool fixo.
+class Effects {
+  constructor(scene) {
+    this.dummy = new THREE.Object3D();
+    this.color = new THREE.Color();
+    this.sparks = this.pool(scene, 220, new THREE.BoxGeometry(0.05, 0.05, 0.05),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    this.smoke = this.pool(scene, 90, new THREE.IcosahedronGeometry(0.11, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
+    this.tracers = [];
+    const geo = new THREE.BoxGeometry(0.02, 0.02, 1);
+    for (let i = 0; i < 24; i++) {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      m.visible = false; m.userData.life = 0; scene.add(m); this.tracers.push(m);
+    }
+    this.nextTracer = 0;
+  }
+
+  pool(scene, count, geo, mat) {
+    const mesh = new THREE.InstancedMesh(geo, mat, count);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    this.dummy.scale.setScalar(0); this.dummy.updateMatrix();
+    const items = [];
+    for (let i = 0; i < count; i++) {
+      mesh.setMatrixAt(i, this.dummy.matrix);
+      mesh.setColorAt(i, this.color.set(0xffffff));
+      items.push({ life: 0, max: 1, p: new THREE.Vector3(), v: new THREE.Vector3() });
+    }
+    scene.add(mesh);
+    return { mesh, items, next: 0 };
+  }
+
+  spawn(pool, point, v, life, color) {
+    const i = pool.next; pool.next = (i + 1) % pool.items.length;
+    const it = pool.items[i];
+    it.life = it.max = life; it.p.set(point.x, point.y, point.z); it.v.set(v[0], v[1], v[2]);
+    pool.mesh.setColorAt(i, this.color.set(color));
+    pool.mesh.instanceColor.needsUpdate = true;
+  }
+
+  burst(point, color, count = 8, speed = 4) {
+    for (let i = 0; i < count; i++) {
+      this.spawn(this.sparks, point, [rand(-speed, speed), rand(-speed * 0.3, speed), rand(-speed, speed)], rand(0.2, 0.55), color);
+    }
+  }
+
+  puff(point) {
+    this.spawn(this.smoke, { x: point.x + rand(-0.1, 0.1), y: point.y, z: point.z + rand(-0.1, 0.1) },
+      [rand(-0.15, 0.15), rand(0.5, 0.9), rand(-0.15, 0.15)], rand(0.7, 1.2), 0x30343d);
+  }
+
+  tracer(a, b, color) {
+    const m = this.tracers[this.nextTracer];
+    this.nextTracer = (this.nextTracer + 1) % this.tracers.length;
+    const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+    m.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+    m.lookAt(b.x, b.y, b.z);
+    m.scale.set(1, 1, len);
+    m.material.color.set(color);
+    m.visible = true; m.userData.life = 0.07;
+  }
+
+  update(dt) {
+    for (const [pool, gravity, grow] of [[this.sparks, 12, false], [this.smoke, 0, true]]) {
+      pool.items.forEach((it, i) => {
+        if (it.life <= 0) return;
+        it.life -= dt;
+        it.v.y -= gravity * dt;
+        it.p.addScaledVector(it.v, dt);
+        const k = Math.max(0, it.life / it.max);
+        this.dummy.position.copy(it.p);
+        this.dummy.scale.setScalar(it.life <= 0 ? 0 : grow ? (1.9 - k) * Math.min(1, k * 3) : k);
+        this.dummy.updateMatrix();
+        pool.mesh.setMatrixAt(i, this.dummy.matrix);
+        pool.mesh.instanceMatrix.needsUpdate = true;
+      });
+    }
+    for (const t of this.tracers) {
+      if (!t.visible) continue;
+      t.userData.life -= dt;
+      t.material.opacity = Math.max(0, t.userData.life / 0.07);
+      if (t.userData.life <= 0) t.visible = false;
+    }
+  }
+}
+
+class SceneView {
+  constructor(canvas, arena, lowPower) {
+    const dpr = window.devicePixelRatio || 1;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowPower || dpr < 2, powerPreference: 'high-performance' });
+    this.maxRatio = Math.min(dpr, lowPower ? 1.5 : 2);
+    this.ratio = this.maxRatio;
+    this.renderer.autoClear = false;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x0a1020);
+    this.scene.fog = new THREE.Fog(0x0a1020, 28, 70);
+    this.camera = new THREE.PerspectiveCamera(75, 1, 0.05, 120);
+    this.camera.rotation.order = 'YXZ';
+    this.lights(this.scene);
+    this.buildArena(arena);
+    this.effects = new Effects(this.scene);
+    this.botView = new RobotView(this.scene, this.effects);
+    this.buildViewModel();
+    this.kickT = 0; this.bob = 0; this.side = 1; this.deathY = 1.7;
+    this.resize();
+  }
+
+  lights(scene) {
+    scene.add(new THREE.HemisphereLight(0xbfe6ff, 0x2a2048, 2.0));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    sun.position.set(8, 20, 12);
+    scene.add(sun);
+  }
+
+  buildArena(arena) {
+    const half = arena.half;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, half * 2), new THREE.MeshLambertMaterial({ map: Textures.floor() }));
+    floor.rotation.x = -Math.PI / 2;
+    this.scene.add(floor);
+    const wallMat = new THREE.MeshLambertMaterial({ map: Textures.wall() });
+    const coverMat = new THREE.MeshLambertMaterial({ map: Textures.cover() });
+    const neon = new THREE.LineBasicMaterial({ color: 0x3ee7ff });
+    const pink = new THREE.LineBasicMaterial({ color: 0xff4f9a });
+    for (const b of arena.boxes) {
+      const sx = b.max.x - b.min.x, sy = b.max.y - b.min.y, sz = b.max.z - b.min.z;
+      const geo = new THREE.BoxGeometry(sx, sy, sz);
+      const mesh = new THREE.Mesh(geo, b.kind === 'wall' ? wallMat : coverMat);
+      mesh.position.set(b.min.x + sx / 2, b.min.y + sy / 2, b.min.z + sz / 2);
+      mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), b.kind === 'pillar' ? pink : neon));
+      this.scene.add(mesh);
+    }
+    const barGeo = new THREE.BoxGeometry(5, 0.1, 0.25);
+    const barMat = new THREE.MeshBasicMaterial({ color: 0x4f8fb0 });
+    for (const x of [-10, 10]) for (const z of [-12, 0, 12]) {
+      const bar = new THREE.Mesh(barGeo, barMat);
+      bar.position.set(x, 8, z);
+      this.scene.add(bar);
+    }
+  }
+
+  buildViewModel() {
+    this.vmScene = new THREE.Scene();
+    this.vmCamera = new THREE.PerspectiveCamera(55, 1, 0.01, 10);
+    this.lights(this.vmScene);
+    this.weapon = new THREE.Group();
+    const lambert = (color) => new THREE.MeshLambertMaterial({ color });
+    const basic = (color) => new THREE.MeshBasicMaterial({ color });
+    const box = (parent, w, h, d, mat, x, y, z) => {
+      const geo = new THREE.BoxGeometry(w, h, d), m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x0a1222 })));
+      parent.add(m);
+    };
+    this.mainGun = new THREE.Group();
+    box(this.mainGun, 0.09, 0.1, 0.34, lambert(0x3a4866), 0, 0, 0);
+    box(this.mainGun, 0.04, 0.04, 0.22, lambert(0x1c2438), 0, 0.01, -0.27);
+    box(this.mainGun, 0.022, 0.012, 0.26, basic(0x3ee7ff), 0, 0.058, -0.02);
+    box(this.mainGun, 0.11, 0.11, 0.24, lambert(PARTS.rightArm.color), 0.015, -0.08, 0.2);
+    this.auxGun = new THREE.Group();
+    for (const x of [-0.022, 0.022]) box(this.auxGun, 0.028, 0.028, 0.22, lambert(0x1c2438), x, 0, -0.18);
+    box(this.auxGun, 0.09, 0.075, 0.2, lambert(0x4a3a70), 0, 0, 0);
+    box(this.auxGun, 0.02, 0.012, 0.16, basic(0xd7a6ff), 0, 0.045, 0);
+    box(this.auxGun, 0.1, 0.1, 0.22, lambert(PARTS.leftArm.color), -0.015, -0.065, 0.17);
+    this.muzzle = new THREE.Mesh(new THREE.OctahedronGeometry(0.06),
+      new THREE.MeshBasicMaterial({ color: 0xfff1a8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.muzzle.visible = false;
+    this.muzzle.position.z = -0.42;
+    this.weapon.add(this.mainGun, this.auxGun, this.muzzle);
+    this.weapon.scale.setScalar(0.72);
+    this.vmScene.add(this.weapon);
+    this.muzzleT = 0;
+  }
+
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setSize(w, h, false);
+    this.aspect = w / h;
+    this.camera.aspect = this.vmCamera.aspect = this.aspect;
+    this.camera.fov = this.aspect < 1 ? 88 : 74;
+    this.camera.updateProjectionMatrix();
+    this.vmCamera.updateProjectionMatrix();
+  }
+
+  lowerResolution() {
+    if (this.ratio <= 0.85) return;
+    this.ratio = Math.max(0.85, this.ratio - 0.25);
+    this.resize();
+  }
+
+  kick() { this.kickT = 1; this.muzzleT = 0.045; }
+
+  // Ponta da arma em coordenadas do mundo (origem visual dos rastros).
+  muzzleWorld() {
+    this.camera.updateMatrixWorld();
+    const x = this.side * Math.min(0.22, 0.14 * this.aspect + 0.03);
+    return new THREE.Vector3(x, -0.15, -0.75).applyMatrix4(this.camera.matrixWorld);
+  }
+
+  update(game, alpha, dt, time) {
+    const st = game.state.robots.player.state, cam = this.camera;
+    const inMenu = game.state.phase === 'menu';
+    if (inMenu) {
+      cam.position.set(Math.sin(time * 0.12) * 15, 8, Math.cos(time * 0.12) * 15);
+      cam.lookAt(0, 0.5, 0);
+    } else {
+      const view = game.viewAngles();
+      this.deathY = st.alive ? CONFIG.body.eye : Math.max(0.45, this.deathY - dt * 2);
+      cam.position.set(
+        st.px + (st.x - st.px) * alpha,
+        st.py + (st.y - st.py) * alpha + this.deathY,
+        st.pz + (st.z - st.pz) * alpha);
+      cam.rotation.set(view.pitch, view.yaw, st.alive ? 0 : 0.35);
+    }
+    this.botView.update(game.state.robots.bot.state, alpha, dt, time);
+    this.effects.update(dt);
+
+    const useAux = st.parts.rightArm <= 0;
+    const targetSide = useAux ? -1 : 1;
+    this.side += (targetSide - this.side) * Math.min(1, dt * 10);
+    this.mainGun.visible = !useAux;
+    this.auxGun.visible = useAux;
+    if (st.moving && st.grounded && st.alive) this.bob += dt * (st.sprinting ? 13 : 9);
+    this.kickT = Math.max(0, this.kickT - dt * 9);
+    this.muzzleT -= dt;
+    this.muzzle.visible = this.muzzleT > 0;
+    this.muzzle.rotation.z += 1.7;
+    const lower = st.isRepairing ? 0.14 : 0;
+    this.weapon.position.set(
+      this.side * Math.min(0.21, 0.13 * this.aspect + 0.03) + Math.cos(this.bob * 0.5) * 0.006,
+      -0.2 - lower + Math.sin(this.bob) * 0.007,
+      -0.55 + this.kickT * 0.05);
+    this.weapon.rotation.set(st.isRepairing ? -0.5 : this.kickT * 0.07, this.side * 0.04, st.isRepairing ? this.side * 0.5 : 0);
+
+    this.renderer.clear();
+    this.renderer.render(this.scene, cam);
+    if (!inMenu && st.alive) {
+      this.renderer.clearDepth();
+      this.renderer.render(this.vmScene, this.vmCamera);
+    }
+  }
+}
+
+// Todos os sons são sintetizados com a Web Audio API.
+class AudioSystem {
+  constructor() { this.ctx = null; this.muted = false; this.repairNodes = null; this.alarmT = 0; }
+
+  unlock() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!this.ctx) {
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.5;
+      const comp = this.ctx.createDynamicsCompressor();
+      this.master.connect(comp).connect(this.ctx.destination);
+      this.noiseBuf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
+      const data = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    if (this.ctx.state !== 'running') this.ctx.resume();
+  }
+
+  setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.5; }
+
+  envelope(gain, dur, delay) {
+    const g = this.ctx.createGain(), t = this.ctx.currentTime + delay;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.connect(this.master);
+    return { g, t };
+  }
+
+  tone(type, f0, f1, dur, gain, delay = 0) {
+    if (!this.ctx) return;
+    const { g, t } = this.envelope(gain, dur, delay), o = this.ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    o.connect(g); o.start(t); o.stop(t + dur + 0.02);
+  }
+
+  noise(f0, f1, q, dur, gain, delay = 0) {
+    if (!this.ctx) return;
+    const { g, t } = this.envelope(gain, dur, delay);
+    const src = this.ctx.createBufferSource(), filter = this.ctx.createBiquadFilter();
+    src.buffer = this.noiseBuf;
+    filter.type = 'bandpass'; filter.Q.value = q;
+    filter.frequency.setValueAtTime(f0, t);
+    filter.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    src.connect(filter).connect(g);
+    src.start(t, Math.random() * 0.4); src.stop(t + dur + 0.02);
+  }
+
+  shot(weapon, vol = 1) {
+    if (weapon === 'main') {
+      this.tone('square', 620, 90, 0.11, 0.2 * vol);
+      this.noise(2600, 500, 0.8, 0.09, 0.35 * vol);
+    } else {
+      this.tone('triangle', 300, 70, 0.14, 0.35 * vol);
+      this.noise(1100, 300, 1.2, 0.08, 0.2 * vol);
+    }
+  }
+  impact(vol = 1) {
+    this.tone('sine', 2350, 2200, 0.09, 0.14 * vol);
+    this.tone('sine', 3710, 3500, 0.06, 0.09 * vol);
+    this.noise(5200, 3000, 4, 0.05, 0.3 * vol);
+  }
+  moduleBroken(vol = 1) {
+    this.noise(3200, 250, 0.7, 0.42, 0.6 * vol);
+    this.tone('sawtooth', 480, 42, 0.34, 0.28 * vol);
+    this.noise(6000, 4000, 8, 0.08, 0.5 * vol, 0.2);
+  }
+  jump(hop) {
+    this.noise(350, hop ? 2400 : 1500, 1.4, hop ? 0.24 : 0.18, hop ? 0.45 : 0.28);
+    this.tone('sine', 110, hop ? 340 : 240, 0.16, 0.16);
+  }
+  repairDone() { [523, 659, 784, 1047].forEach((f, i) => this.tone('triangle', f, f, 0.16, 0.22, i * 0.07)); }
+  death() { this.tone('sawtooth', 300, 30, 0.9, 0.35); this.noise(1500, 80, 0.6, 0.8, 0.4); }
+
+  startRepair() {
+    if (!this.ctx || this.repairNodes) return;
+    const c = this.ctx, t = c.currentTime;
+    const out = c.createGain(); out.gain.value = 0.16; out.connect(this.master);
+    const hum = c.createOscillator(); hum.type = 'sawtooth';
+    hum.frequency.setValueAtTime(70, t);
+    hum.frequency.linearRampToValueAtTime(210, t + CONFIG.repairDuration);
+    const humGain = c.createGain(); humGain.gain.value = 0.5;
+    hum.connect(humGain).connect(out);
+    const weld = c.createBufferSource(); weld.buffer = this.noiseBuf; weld.loop = true;
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = 2;
+    const weldGain = c.createGain(); weldGain.gain.value = 0.6;
+    const lfo = c.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 23;
+    const depth = c.createGain(); depth.gain.value = 0.55;
+    lfo.connect(depth).connect(weldGain.gain);
+    weld.connect(bp).connect(weldGain).connect(out);
+    hum.start(); weld.start(); lfo.start();
+    this.repairNodes = { out, sources: [hum, weld, lfo] };
+  }
+  stopRepair() {
+    if (!this.repairNodes) return;
+    for (const s of this.repairNodes.sources) s.stop();
+    this.repairNodes.out.disconnect();
+    this.repairNodes = null;
+  }
+
+  update(dt, draining) {
+    if (!draining) { this.alarmT = 0; return; }
+    this.alarmT -= dt;
+    if (this.alarmT <= 0) {
+      this.alarmT = 0.95;
+      this.tone('sine', 760, 760, 0.16, 0.16);
+      this.tone('sine', 570, 570, 0.2, 0.16, 0.2);
+    }
+  }
+}
+
+class HUD {
+  constructor() {
+    const $ = (id) => document.getElementById(id);
+    this.el = {
+      root: $('hud'), crosshair: $('crosshair'), hit: $('hitmarker'), dir: $('dmgDir'), vig: $('vignette'),
+      ring: $('ring'), ringFg: $('ringFg'), ringLabel: $('ringLabel'), feed: $('feed'), status: $('status'),
+      selfFill: $('selfFill'), selfBar: $('selfBar'), selfRes: $('selfRes'),
+      botFill: $('botFill'), botBar: $('botBar'), botStatus: $('botStatus'),
+      scoreP: $('scoreP'), scoreB: $('scoreB'), noise: $('static'),
+    };
+    this.sil = {};
+    for (const [who, id] of [['player', 'selfSil'], ['bot', 'botSil']]) {
+      this.sil[who] = {};
+      for (const k of PART_KEYS) this.sil[who][k] = $(id).querySelector(`[data-part="${k}"]`);
+    }
+    this.noiseCtx = this.el.noise.getContext('2d');
+    this.noiseImg = this.noiseCtx.createImageData(96, 128);
+    this.cache = new Map();
+    this.hitT = 0; this.dirT = 0; this.vigT = 0; this.noiseT = 0;
+  }
+
+  set(key, value, apply) {
+    if (this.cache.get(key) === value) return;
+    this.cache.set(key, value); apply(value);
+  }
+
+  hitMarker(kind) {
+    this.el.hit.style.setProperty('--c', kind === 'break' ? '#ff3b50' : kind === 'dead' ? '#8892a4' : '#ffffff');
+    this.hitT = kind === 'break' ? 0.35 : 0.14;
+  }
+
+  hurt(angle) {
+    this.vigT = 0.45;
+    if (angle !== null) { this.dirT = 0.8; this.el.dir.style.transform = `rotate(${angle}rad)`; }
+  }
+
+  // Mensagens com a mesma "key" substituem a anterior em vez de empilhar.
+  toast(text, cls = '', key = text) {
+    const feed = this.el.feed;
+    for (const old of [...feed.children]) if (old.dataset.key === key) old.remove();
+    const d = document.createElement('div');
+    d.textContent = text; d.dataset.key = key; if (cls) d.className = cls;
+    feed.appendChild(d);
+    while (feed.children.length > 4) feed.firstChild.remove();
+    setTimeout(() => d.remove(), 1650);
+  }
+
+  clear() { this.el.feed.textContent = ''; this.hitT = this.dirT = this.vigT = 0; this.el.vig.style.opacity = 0; }
+
+  drawStatic() {
+    const d = this.noiseImg.data;
+    let band = 0;
+    for (let y = 0; y < 128; y++) {
+      if (Math.random() < 0.05) band = Math.random() < 0.5 ? 110 : -70;
+      else if (Math.random() < 0.25) band = 0;
+      for (let x = 0; x < 96; x++) {
+        const i = (y * 96 + x) * 4, v = Math.random() * 200 + band;
+        d[i] = v * 0.8; d[i + 1] = v; d[i + 2] = v * 1.15;
+        d[i + 3] = Math.random() < 0.55 ? 215 : 90;
+      }
+    }
+    this.noiseCtx.putImageData(this.noiseImg, 0, 0);
+  }
+
+  update(dt, game) {
+    const { player, bot } = game.state.robots;
+    for (const r of [player, bot]) {
+      for (const k of PART_KEYS) {
+        const ratio = r.state.parts[k] / PARTS[k].max;
+        const cls = ratio <= 0 ? 'off' : ratio <= 0.3 ? 'bad' : ratio <= 0.6 ? 'warn' : '';
+        this.set(r.id + k, cls, (v) => this.sil[r.id][k].setAttribute('class', v));
+      }
+    }
+    const s = player.state, b = bot.state;
+    this.set('sr', Math.ceil(s.reserveEnergy), (v) => { this.el.selfRes.textContent = v; this.el.selfFill.style.width = v + '%'; });
+    this.set('sd', s.isDraining, (v) => this.el.selfBar.classList.toggle('drain', v));
+    this.set('br', Math.ceil(b.reserveEnergy), (v) => { this.el.botFill.style.width = v + '%'; });
+    this.set('bd', b.isDraining, (v) => this.el.botBar.classList.toggle('drain', v));
+    this.set('bs', !b.alive ? 'ELIMINADO' : b.isRepairing ? 'REPARANDO' : b.isDraining ? 'DRENANDO' : 'ONLINE',
+      (v) => { this.el.botStatus.textContent = v; });
+    this.set('scp', game.state.score.player, (v) => { this.el.scoreP.textContent = v; });
+    this.set('scb', game.state.score.bot, (v) => { this.el.scoreB.textContent = v; });
+
+    this.set('ring', s.isRepairing, (v) => { this.el.ring.hidden = !v; this.el.crosshair.style.opacity = v ? 0 : 1; });
+    if (s.isRepairing) {
+      this.el.ringFg.style.strokeDashoffset = 213.63 * (1 - Math.min(1, s.repairTime / CONFIG.repairDuration));
+      const t = game.session.combat.nextRepairTarget(player);
+      this.set('rl', t, (v) => { this.el.ringLabel.textContent = v ? 'REPARANDO: ' + PARTS[v].name : 'REPARANDO'; });
+    }
+
+    const lines = [];
+    const key = game.input.touchMode ? 'REPARAR' : 'R';
+    const jumpKey = game.input.touchMode ? 'PULAR' : 'Espaço';
+    if (s.alive) {
+      if (s.isDraining) lines.push(`⚠ ENERGIA DRENANDO: segure ${key}`);
+      if (s.parts.legs <= 0) lines.push(`PERNAS OFFLINE: impulsos com ${jumpKey}`);
+      if (s.parts.rightArm <= 0) lines.push('ARMA AUXILIAR ATIVA');
+      if (s.parts.leftArm <= 0) lines.push('MIRA INSTÁVEL (braço esq.)');
+    }
+    this.set('st', lines.join('\n'), (v) => { this.el.status.textContent = v; });
+
+    // Abertura da mira proporcional à dispersão real
+    const spread = game.session.combat.weaponStats(player).spread;
+    const px = spread / (game.view.camera.fov * Math.PI / 180) * window.innerHeight;
+    this.set('gap', Math.round(3 + px), (v) => this.el.crosshair.style.setProperty('--gap', v + 'px'));
+
+    this.hitT -= dt; this.dirT -= dt; this.vigT -= dt;
+    this.el.hit.style.opacity = this.hitT > 0 ? 1 : 0;
+    this.el.dir.style.opacity = clamp(this.dirT * 2, 0, 1);
+    this.el.vig.style.opacity = Math.max(clamp(this.vigT * 2, 0, 0.9), s.isDraining ? 0.3 + 0.15 * Math.sin(performance.now() / 160) : 0);
+
+    const blind = s.alive && s.parts.visor <= 0 && game.state.phase === 'playing';
+    this.set('noise', blind, (v) => { this.el.noise.hidden = !v; });
+    if (blind && (this.noiseT -= dt) <= 0) { this.noiseT = 0.05; this.drawStatic(); }
+  }
+}
+
+// ---------------------------------------------------------------- 4. ENTRADA
+class InputController {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.keys = new Set();
+    this.yaw = 0; this.pitch = 0; this.sensitivity = 1;
+    this.enabled = false;
+    this.touchMode = matchMedia('(pointer: coarse)').matches ||
+      (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);
+    this.locked = false; this.everLocked = false; this.noPointerLock = false;
+    this.joy = { x: 0, y: 0 };
+    this.mouseFire = false; this.mouseDrag = false; this.touchFire = false; this.touchRepair = false;
+    this.autoFire = false;
+    this.jumpQueued = false; this.fireQueued = false;
+    this.releasers = [];
+    this.bindKeyboardMouse();
+    this.bindTouch();
+  }
+
+  look(dx, dy, scale) {
+    this.yaw -= dx * scale * this.sensitivity;
+    this.pitch = clamp(this.pitch - dy * scale * this.sensitivity, -1.45, 1.45);
+  }
+
+  requestLock() {
+    if (this.touchMode || this.locked || this.noPointerLock) return;
+    if (!this.canvas.requestPointerLock) { this.noPointerLock = true; return; }
+    try {
+      const p = this.canvas.requestPointerLock();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) { this.noPointerLock = true; }
+  }
+
+  exitLock() { if (document.pointerLockElement) document.exitPointerLock(); }
+
+  bindKeyboardMouse() {
+    addEventListener('keydown', (e) => {
+      if (!this.enabled) return;
+      if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.jumpQueued = true; }
+      this.keys.add(e.code);
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    this.canvas.addEventListener('mousedown', (e) => {
+      if (!this.enabled || this.touchMode) return;
+      if (!this.locked && !this.noPointerLock) { this.requestLock(); return; }
+      if (e.button === 0) { this.mouseFire = true; this.fireQueued = true; }
+      this.mouseDrag = true;
+    });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseFire = false; this.mouseDrag = false; });
+    addEventListener('mousemove', (e) => {
+      if (!this.enabled || this.touchMode) return;
+      if (this.locked || (this.noPointerLock && this.mouseDrag)) {
+        this.look(clamp(e.movementX, -300, 300), clamp(e.movementY, -300, 300), 0.0022);
+      }
+    });
+    document.addEventListener('pointerlockchange', () => {
+      this.locked = document.pointerLockElement === this.canvas;
+      if (this.locked) this.everLocked = true; else this.mouseFire = false;
+      if (this.onLockChange) this.onLockChange(this.locked);
+    });
+    // Em iframes sem permissão, cai para "arrastar para mirar".
+    document.addEventListener('pointerlockerror', () => {
+      if (!this.everLocked) { this.noPointerLock = true; if (this.onLockUnavailable) this.onLockUnavailable(); }
+    });
+    addEventListener('blur', () => this.releaseAll());
+    addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  // Liga um elemento touch: cada dedo é rastreado pelo pointerId.
+  pointer(el, { down, move, up }) {
+    let id = null, lx = 0, ly = 0;
+    const end = () => { if (id === null) return; id = null; if (up) up(); };
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (!this.enabled || id !== null) return;
+      id = e.pointerId; lx = e.clientX; ly = e.clientY;
+      try { el.setPointerCapture(id); } catch (err) { /* ponteiro já liberado */ }
+      if (down) down(e);
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return;
+      if (move) move(e, e.clientX - lx, e.clientY - ly);
+      lx = e.clientX; ly = e.clientY;
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      el.addEventListener(type, (e) => { if (e.pointerId === id) end(); });
+    }
+    this.releasers.push(end);
+  }
+
+  bindTouch() {
+    const $ = (i) => document.getElementById(i);
+    const zone = $('joyZone'), base = $('joyBase'), knob = $('joyKnob');
+    const R = 52;
+    let cx = 0, cy = 0;
+    const moveKnob = (e) => {
+      let dx = e.clientX - cx, dy = e.clientY - cy;
+      const d = Math.hypot(dx, dy);
+      if (d > R) { dx *= R / d; dy *= R / d; }
+      knob.style.transform = `translate(${dx}px,${dy}px)`;
+      this.joy.x = dx / R; this.joy.y = -dy / R;
+      base.classList.toggle('run', d > R * 1.15 && this.joy.y > 0.5);
+      this.joyRun = base.classList.contains('run');
+    };
+    this.pointer(zone, {
+      down: (e) => {
+        const rect = zone.getBoundingClientRect();
+        cx = e.clientX; cy = e.clientY;
+        base.style.left = (cx - rect.left - 59) + 'px';
+        base.style.bottom = (rect.bottom - cy - 59) + 'px';
+        moveKnob(e);
+      },
+      move: moveKnob,
+      up: () => {
+        this.joy.x = this.joy.y = 0; this.joyRun = false;
+        knob.style.transform = ''; base.style.left = base.style.bottom = '';
+        base.classList.remove('run');
+      },
+    });
+    const lookMove = (e, dx, dy) => this.look(dx, dy, 0.0055);
+    this.pointer($('lookZone'), { move: lookMove });
+    const fire = $('tFire'), repair = $('tRepair'), jump = $('tJump'), auto = $('tAuto');
+    this.pointer(fire, {
+      down: () => { this.touchFire = true; this.fireQueued = true; fire.classList.add('on'); },
+      move: lookMove,   // dá para mirar enquanto atira
+      up: () => { this.touchFire = false; fire.classList.remove('on'); },
+    });
+    this.pointer(repair, {
+      down: () => { this.touchRepair = true; repair.classList.add('on'); },
+      up: () => { this.touchRepair = false; repair.classList.remove('on'); },
+    });
+    this.pointer(jump, {
+      down: () => { this.jumpQueued = true; jump.classList.add('on'); },
+      move: lookMove,
+      up: () => jump.classList.remove('on'),
+    });
+    this.pointer(auto, {
+      down: () => {
+        this.autoFire = !this.autoFire;
+        auto.classList.toggle('on', this.autoFire);
+        auto.innerHTML = 'AUTO<br>' + (this.autoFire ? 'ON' : 'OFF');
+      },
+    });
+  }
+
+  releaseAll() {
+    this.keys.clear();
+    this.mouseFire = this.mouseDrag = false;
+    this.jumpQueued = this.fireQueued = false;
+    for (const end of this.releasers) end();
+  }
+
+  // Monta o comando de um tick: é isto que iria pela rede.
+  buildCommand() {
+    const k = (c) => (this.keys.has(c) ? 1 : 0);
+    let moveX = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft');
+    let moveY = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown');
+    if (this.touchMode && (this.joy.x || this.joy.y)) { moveX = this.joy.x; moveY = this.joy.y; }
+    const cmd = {
+      moveX, moveY,
+      yaw: this.yaw, pitch: this.pitch,
+      sprint: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || !!this.joyRun,
+      jump: this.jumpQueued,
+      fire: this.mouseFire || this.touchFire || this.fireQueued,
+      repair: this.keys.has('KeyR') || this.touchRepair,
+    };
+    this.jumpQueued = this.fireQueued = false;
+    return cmd;
+  }
+}
+
+// ------------------------------------------------------------------- 5. GAME
+class Game {
+  constructor() {
+    const $ = (id) => document.getElementById(id);
+    this.$ = $;
+    this.events = new EventBus();
+    this.state = new GameState();
+    this.arena = new Arena(CONFIG.arenaHalf);
+    this.session = new LocalSession(this.state, this.arena, this.events);
+    this.input = new InputController($('view'));
+    this.view = new SceneView($('view'), this.arena, this.input.touchMode);
+    this.audio = new AudioSystem();
+    this.hud = new HUD();
+    this.paused = false;
+    this.recoil = 0; this.sway = { yaw: 0, pitch: 0 };
+    this.acc = 0; this.time = 0; this.last = performance.now();
+    this.fpsFrames = 0; this.fpsTime = 0; this.slowSeconds = 0;
+    this.bindEvents();
+    this.bindUI();
+    this.session.startMatch();
+    this.refreshLabels();
+    requestAnimationFrame((t) => this.frame(t));
+  }
+
+  // ---- Ângulos efetivos: mira do usuário + recuo + instabilidade do visor
+  viewAngles() {
+    return {
+      yaw: this.input.yaw + this.sway.yaw,
+      pitch: clamp(this.input.pitch + this.recoil + this.sway.pitch, -1.5, 1.5),
+    };
+  }
+
+  distanceVolume(p) {
+    const s = this.state.robots.player.state;
+    return clamp(1 - Math.hypot(p.x - s.x, p.z - s.z) / 45, 0.15, 1);
+  }
+
+  bindEvents() {
+    const on = (t, f) => this.events.on(t, f);
+    const robots = this.state.robots;
+
+    on('shot', (e) => {
+      const mine = e.shooterId === 'player';
+      const from = mine ? this.view.muzzleWorld() : partCenter(robots.bot.state, robots.bot.state.parts.rightArm > 0 ? 'rightArm' : 'leftArm');
+      this.view.effects.tracer(from, e.end, mine ? (e.weapon === 'main' ? 0x7ff3ff : 0xd7a6ff) : 0xff5060);
+      if (e.surface === 'world') this.view.effects.burst(e.end, 0x9fdcff, 4, 2.2);
+      this.audio.shot(e.weapon, mine ? 1 : 0.7 * this.distanceVolume(robots.bot.state));
+      if (mine) { this.recoil = Math.min(0.22, this.recoil + e.recoil); this.view.kick(); }
+    });
+
+    on('hit', (e) => {
+      if (e.targetId === 'bot') {
+        this.view.botView.flash(e.part);
+        if (e.point) this.view.effects.burst(e.point, e.wasBroken ? 0x8892a4 : PARTS[e.part].color, 9, 4);
+        this.audio.impact(e.wasBroken ? 0.4 : 1);
+        this.hud.hitMarker(e.wasBroken ? 'dead' : 'hit');
+        if (e.wasBroken) this.hud.toast(`${PARTS[e.part].name} JÁ OFFLINE`, 'dim', 'hit');
+        else this.hud.toast(`${PARTS[e.part].name}  −${e.damage}`, '', 'hit');
+      } else {
+        let angle = null;
+        if (e.sourceId === 'bot') {
+          const me = robots.player.state, b = robots.bot.state, dx = b.x - me.x, dz = b.z - me.z;
+          const sin = Math.sin(this.input.yaw), cos = Math.cos(this.input.yaw);
+          angle = Math.atan2(dx * cos - dz * sin, -dx * sin - dz * cos);
+          this.audio.impact(0.8);
+        }
+        this.hud.hurt(angle);
+      }
+    });
+
+    on('partBroken', (e) => {
+      const target = robots[e.targetId].state;
+      this.view.effects.burst(partCenter(target, e.part), 0xffc04d, e.targetId === 'bot' ? 30 : 8, 5);
+      this.audio.moduleBroken();
+      if (e.targetId === 'bot') { this.hud.hitMarker('break'); this.hud.toast(PARTS[e.part].broken, 'big'); }
+      else this.hud.toast(PARTS[e.part].self, 'alert');
+    });
+
+    on('jump', (e) => { if (e.id === 'player') this.audio.jump(e.hop); });
+    on('repairStart', (e) => { if (e.id === 'player') this.audio.startRepair(); });
+    on('repairCancel', (e) => { if (e.id === 'player') this.audio.stopRepair(); });
+    on('repairNothing', (e) => { if (e.id === 'player') this.hud.toast('NADA PARA REPARAR', 'dim'); });
+    on('repairDone', (e) => {
+      if (e.id !== 'player') { this.hud.toast(`ALVO REPAROU: ${PARTS[e.part].name}`, 'dim'); return; }
+      this.audio.stopRepair();
+      this.audio.repairDone();
+      this.hud.toast(e.part === 'core' ? 'NÚCLEO ESTABILIZADO' : `${PARTS[e.part].name} RESTAURADO`, 'good');
+    });
+
+    on('death', (e) => {
+      if (e.id === 'bot') {
+        const b = robots.bot.state;
+        this.view.effects.burst({ x: b.x, y: b.y + 1.2, z: b.z }, 0xff9a2e, 90, 7);
+        this.state.score.player++;
+        this.audio.death();
+        this.hud.toast('ALVO ELIMINADO', 'big');
+      } else {
+        this.state.score.bot++;
+        this.state.phase = 'dead';
+        this.audio.death();
+        this.input.releaseAll();
+        this.input.enabled = false;
+        this.input.exitLock();
+        this.$('debug').hidden = true;
+        this.$('death').hidden = false;
+      }
+    });
+  }
+
+  // ---- Interface e fluxo de telas
+  bindUI() {
+    const $ = this.$;
+    const click = (id, fn) => $(id).addEventListener('click', (e) => { e.currentTarget.blur(); fn(); });
+    $('btnPlay').disabled = false;
+    $('btnPlay').textContent = 'JOGAR';
+    click('btnPlay', () => this.play());
+    click('btnResume', () => this.resume());
+    click('btnPause', () => this.pause());
+    click('btnRespawn', () => this.respawn());
+    click('pMenu', () => this.toMenu());
+    for (const id of ['mMode', 'pMode', 'btnMode']) click(id, () => this.toggleBotMode());
+    for (const id of ['mTouch', 'pTouch']) click(id, () => this.toggleTouch());
+    for (const id of ['btnDebug', 'pDebug', 'dClose']) click(id, () => this.toggleDebug());
+    click('pSound', () => { this.audio.setMuted(!this.audio.muted); this.refreshLabels(); });
+    const ranges = document.querySelectorAll('.sensRange');
+    ranges.forEach((r) => r.addEventListener('input', () => {
+      this.input.sensitivity = +r.value;
+      ranges.forEach((o) => { o.value = r.value; });
+    }));
+
+    const rows = $('dRows');
+    for (const key of PART_KEYS) {
+      const row = document.createElement('div');
+      row.className = 'drow';
+      const label = document.createElement('span');
+      label.textContent = `${PART_KEYS.indexOf(key) + 1}. ${PARTS[key].name}`;
+      const hp = document.createElement('span');
+      hp.id = 'dhp-' + key;
+      const minus = document.createElement('button');
+      minus.textContent = '−20';
+      minus.addEventListener('click', () => this.debugDamage(key, 20));
+      const zero = document.createElement('button');
+      zero.textContent = 'Zerar';
+      zero.addEventListener('click', () => this.debugDamage(key, 999));
+      row.append(label, hp, minus, zero);
+      rows.appendChild(row);
+    }
+    click('dHeal', () => this.healPlayer());
+    click('dReset', () => this.session.resetBot());
+
+    this.input.onLockChange = (locked) => {
+      if (locked) this.unpause();
+      else if (this.state.phase === 'playing' && !this.input.touchMode && $('debug').hidden) this.pause();
+    };
+    this.input.onLockUnavailable = () => {
+      this.unpause();
+      this.refreshLabels();
+      this.hud.toast('Sem captura de mouse: arraste para mirar', 'dim');
+    };
+
+    addEventListener('keydown', (e) => {
+      if (this.state.phase === 'menu' || e.repeat) return;
+      if (e.code === 'KeyB') this.toggleDebug();
+      else if (/^(Digit|Numpad)[1-5]$/.test(e.code)) this.debugDamage(PART_KEYS[+e.code.slice(-1) - 1], 20);
+      else if (e.code === 'Digit9') this.session.resetBot();
+      else if (e.code === 'Digit0') this.healPlayer();
+      else if (e.code === 'Escape' && this.state.phase === 'playing' && (this.input.touchMode || this.input.noPointerLock)) {
+        this.paused ? this.resume() : this.pause();
+      }
+    });
+    addEventListener('resize', () => this.view.resize());
+    addEventListener('orientationchange', () => setTimeout(() => this.view.resize(), 250));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.state.phase === 'playing') this.pause();
+      else if (!document.hidden && this.audio.ctx) this.audio.unlock();
+    });
+    for (const type of ['gesturestart', 'dblclick']) document.addEventListener(type, (e) => e.preventDefault());
+  }
+
+  refreshLabels() {
+    const mode = this.state.botMode === 'active' ? 'Ativo' : 'Estático';
+    const touch = this.input.touchMode ? 'Sim' : 'Não';
+    this.$('mMode').textContent = 'Bot inimigo: ' + mode;
+    this.$('pMode').textContent = 'Bot inimigo: ' + mode;
+    this.$('btnMode').textContent = 'Bot: ' + mode;
+    this.$('mTouch').textContent = this.$('pTouch').textContent = 'Controles touch: ' + touch;
+    this.$('pSound').textContent = 'Som: ' + (this.audio.muted ? 'Não' : 'Sim');
+    this.$('btnPause').hidden = !(this.input.touchMode || this.input.noPointerLock);
+    this.$('hint').textContent = this.input.touchMode ? '' : 'R reparar · Shift correr · B debug · Esc pausa';
+  }
+
+  applyTouchLayout() {
+    this.$('touch').hidden = !(this.input.touchMode && this.state.phase !== 'menu');
+    this.refreshLabels();
+  }
+
+  toggleTouch() {
+    this.input.releaseAll();
+    this.input.touchMode = !this.input.touchMode;
+    if (this.input.touchMode) this.input.exitLock();
+    this.applyTouchLayout();
+  }
+
+  toggleBotMode() {
+    this.session.setBotMode(this.state.botMode === 'static' ? 'active' : 'static');
+    this.refreshLabels();
+    if (this.state.phase === 'playing') this.hud.toast('BOT ' + (this.state.botMode === 'active' ? 'ATIVO' : 'ESTÁTICO'), 'dim');
+  }
+
+  play() {
+    this.audio.unlock();
+    this.session.startMatch();
+    this.state.phase = 'playing';
+    this.input.yaw = 0; this.input.pitch = 0; this.input.enabled = true;
+    this.paused = false; this.recoil = 0;
+    this.hud.clear();
+    this.$('menu').hidden = true;
+    this.$('hud').hidden = false;
+    this.applyTouchLayout();
+    if (this.input.touchMode) this.goFullscreen(); else this.input.requestLock();
+  }
+
+  goFullscreen() {
+    const el = document.documentElement;
+    if (!matchMedia('(pointer: coarse)').matches || !el.requestFullscreen) return;
+    el.requestFullscreen()
+      .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
+      .catch(() => {});
+  }
+
+  pause() {
+    if (this.state.phase !== 'playing') return;
+    this.paused = true;
+    this.input.releaseAll();
+    this.audio.stopRepair();
+    this.session.cancelRepair();
+    this.$('debug').hidden = true;
+    this.$('pause').hidden = false;
+    this.refreshLabels();
+  }
+
+  resume() {
+    this.audio.unlock();
+    // No PC o navegador pode recusar a captura logo após o Esc. Nesse caso o jogo
+    // continua pausado; quem despausa é o evento de captura (onLockChange).
+    if (!this.input.touchMode && !this.input.noPointerLock) {
+      this.input.requestLock();
+      if (!this.input.noPointerLock) return;
+    }
+    this.unpause();
+  }
+
+  unpause() {
+    this.paused = false;
+    this.$('pause').hidden = true;
+  }
+
+  toMenu() {
+    this.state.phase = 'menu';
+    this.paused = false;
+    this.input.enabled = false;
+    this.input.releaseAll();
+    this.audio.stopRepair();
+    this.input.exitLock();
+    this.session.startMatch();
+    this.hud.clear();
+    for (const id of ['pause', 'death', 'debug', 'hud']) this.$(id).hidden = true;
+    this.$('static').hidden = true;
+    this.hud.cache.delete('noise');
+    this.$('menu').hidden = false;
+    this.applyTouchLayout();
+  }
+
+  respawn() {
+    if (this.state.phase !== 'dead') return;
+    this.session.respawnPlayer();
+    const s = this.state.robots.player.state;
+    this.input.yaw = s.yaw; this.input.pitch = 0; this.recoil = 0;
+    this.input.enabled = true;
+    this.state.phase = 'playing';
+    this.paused = false;
+    this.hud.clear();
+    this.$('death').hidden = true;
+    this.input.requestLock();
+  }
+
+  toggleDebug() {
+    if (this.state.phase !== 'playing') return;
+    const panel = this.$('debug');
+    const opening = panel.hidden;
+    panel.hidden = !opening;
+    this.paused = false;
+    this.$('pause').hidden = true;
+    if (opening) this.input.exitLock(); else this.input.requestLock();
+  }
+
+  debugDamage(part, amount) {
+    if (this.state.phase === 'playing') this.session.debugDamage(part, amount);
+  }
+
+  healPlayer() {
+    if (this.session.healPlayer()) this.hud.toast('MÓDULOS RESTAURADOS', 'good');
+  }
+
+  // ---- Loop principal: simulação em passo fixo, renderização livre
+  tick() {
+    const player = this.state.robots.player;
+    let cmd = null;
+    if (player.state.alive && this.input.enabled) {
+      cmd = this.input.buildCommand();
+      Object.assign(cmd, this.viewAngles());
+      if (this.input.touchMode && this.input.autoFire && !player.state.isRepairing) {
+        const res = this.session.combat.trace(player.eye(), aimDirection(cmd.yaw, cmd.pitch), player,
+          Object.values(this.state.robots));
+        if (res.hit) cmd.fire = true;
+      }
+    }
+    this.session.step(CONFIG.step, cmd);
+  }
+
+  frame(now) {
+    const raw = (now - this.last) / 1000;
+    const dt = clamp(raw, 0, 0.1);
+    this.last = now;
+    this.time += dt;
+    const running = this.state.phase !== 'menu' && !this.paused;
+    if (running) {
+      this.recoil *= Math.exp(-9 * dt);
+      const s = this.state.robots.player.state;
+      const unstable = s.alive && s.parts.visor <= 0;
+      this.sway.yaw = unstable ? Math.sin(this.time * 2.1) * 0.011 + Math.sin(this.time * 5.3) * 0.005 : 0;
+      this.sway.pitch = unstable ? Math.cos(this.time * 2.7) * 0.009 + Math.sin(this.time * 6.1) * 0.004 : 0;
+      this.acc += dt;
+      while (this.acc >= CONFIG.step) { this.tick(); this.acc -= CONFIG.step; }
+    }
+    const player = this.state.robots.player.state;
+    this.view.update(this, this.paused ? 1 : this.acc / CONFIG.step, running ? dt : 0, this.time);
+    if (this.state.phase !== 'menu') this.hud.update(running ? dt : 0, this);
+    this.audio.update(dt, running && player.alive && player.isDraining);
+    this.monitor(raw);
+    requestAnimationFrame((t) => this.frame(t));
+  }
+
+  // FPS no painel de debug e resolução dinâmica em aparelhos lentos.
+  monitor(raw) {
+    this.fpsFrames++; this.fpsTime += raw;
+    if (!this.$('debug').hidden) {
+      for (const k of PART_KEYS) this.$('dhp-' + k).textContent = `${this.state.robots.player.state.parts[k]}/${PARTS[k].max}`;
+    }
+    if (this.fpsTime < 1) return;
+    const fps = Math.round(this.fpsFrames / this.fpsTime);
+    this.$('fps').textContent = fps + ' fps';
+    this.slowSeconds = fps < 45 && this.state.phase === 'playing' && !document.hidden ? this.slowSeconds + 1 : 0;
+    if (this.slowSeconds >= 4) { this.view.lowerResolution(); this.slowSeconds = 0; }
+    this.fpsFrames = 0; this.fpsTime = 0;
+  }
+}
+
+window.__booted = true;
+document.getElementById('loaderr').hidden = true;
+try {
+  window.game = new Game();
+} catch (err) {
+  console.error(err);
+  document.getElementById('loaderrMsg').textContent = 'Seu navegador não conseguiu iniciar o WebGL: ' + err.message;
+  document.getElementById('loaderr').hidden = false;
+}
+</script>
+</body>
+</html>
