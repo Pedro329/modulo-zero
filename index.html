@@ -43,6 +43,12 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:none}
 .bar i{display:block;height:100%;width:100%;background:var(--cyan)}
 .bar.drain i{background:var(--bad);animation:blink .5s infinite alternate}
 .blabel{font-size:9px;letter-spacing:1px;margin-top:3px;opacity:.85}
+/* Celular deitado (tela baixa): painéis e silhuetas menores para caber os botões sem sobrepor */
+@media (max-height:420px){
+  .panel{padding:4px 6px}
+  .sil{width:44px;height:60px;margin:2px auto}
+  .ptitle{font-size:9px}
+}
 @keyframes blink{to{opacity:.35}}
 
 #topbar{position:absolute;top:calc(8px + var(--sat));left:50%;transform:translateX(-50%);
@@ -102,6 +108,28 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:none}
 #tJump{width:66px;height:66px;right:calc(124px + var(--sar));bottom:calc(22px + var(--sab))}
 #tRepair{width:68px;height:68px;right:calc(22px + var(--sar));bottom:calc(172px + var(--sab));border-color:var(--ok)}
 #tAuto{width:62px;height:62px;right:calc(126px + var(--sar));bottom:calc(108px + var(--sab));font-size:10px}
+/* Celular: coluna de botões no centro de baixo, longe do joystick, do VOCÊ e do ATIRAR */
+#tReload{width:62px;height:62px;left:calc(322px + var(--sal));bottom:calc(16px + var(--sab));border-color:var(--cyan);font-size:10px}
+#tGren{width:62px;height:62px;left:calc(322px + var(--sal));bottom:calc(86px + var(--sab));border-color:var(--ok);font-size:10px}
+#tArma{width:62px;height:62px;left:calc(322px + var(--sal));bottom:calc(156px + var(--sab));font-size:10px}
+
+/* HUD de munição (estilo do jogo) */
+/* canto superior direito, logo abaixo do painel ALVO */
+#ammoHud{right:calc(8px + var(--sar));top:calc(156px + var(--sat));width:150px;padding:8px 10px}
+/* Celular: a munição fica embaixo, ao lado da coluna de botões */
+#ammoHud.touch{right:auto;top:auto;left:calc(160px + var(--sal));bottom:calc(16px + var(--sab));width:150px}
+.aname{font-size:10px;letter-spacing:2px;opacity:.75}
+.anum{font-size:30px;font-weight:900;line-height:1.1;margin:2px 0 4px;text-shadow:0 1px 4px #000}
+.anum span{font-size:14px;opacity:.7;margin-left:4px}
+.slots{display:flex;gap:6px;justify-content:center;margin:6px 0 4px}
+.slot{flex:1;border:1px solid var(--line);border-radius:8px;padding:4px 2px;font-size:9px;opacity:.5}
+.slot svg{width:100%;height:18px;display:block;fill:#cfefff}
+.slot b{display:block;font-size:11px;color:var(--cyan)}
+.slot span{font-size:11px;font-weight:700}
+.slot.on{opacity:1;border-color:var(--cyan);background:rgba(62,231,255,.18)}
+.rbar{height:5px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden;opacity:0}
+.rbar i{display:block;height:100%;width:0;background:var(--warn)}
+.rbar.on{opacity:1}
 
 #timer{font-size:19px;font-weight:800;letter-spacing:2px;text-shadow:0 1px 4px #000;margin-bottom:4px}
 #count{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-size:76px;font-weight:900;color:var(--cyan);text-shadow:0 0 22px rgba(62,231,255,.7);pointer-events:none}
@@ -149,6 +177,9 @@ h2{letter-spacing:3px;margin-bottom:10px}
     <button id="tJump" class="tbtn">PULAR</button>
     <button id="tRepair" class="tbtn">REPARAR</button>
     <button id="tAuto" class="tbtn">AUTO<br>OFF</button>
+    <button id="tReload" class="tbtn">RECARR.</button>
+    <button id="tGren" class="tbtn">GRANADA</button>
+    <button id="tArma" class="tbtn">ARMA</button>
   </div>
 
   <div id="hud" hidden>
@@ -195,6 +226,16 @@ h2{letter-spacing:3px;margin-bottom:10px}
     <div id="ring" hidden>
       <svg viewBox="0 0 80 80"><circle class="bg" cx="40" cy="40" r="34"/><circle id="ringFg" class="fg" cx="40" cy="40" r="34"/></svg>
       <div id="ringLabel"></div>
+    </div>
+    <div id="ammoHud" class="panel">
+      <div class="aname" id="aName">RIFLE</div>
+      <div class="anum"><b id="aMag">30</b><span id="aRes">/ 90</span></div>
+      <div class="slots">
+        <div class="slot on" data-s="main"><svg viewBox="0 0 60 20"><rect x="2" y="7" width="42" height="6" rx="1"/><rect x="18" y="13" width="7" height="6"/><rect x="44" y="5" width="14" height="10" rx="2"/></svg><b>1</b><span id="cMain">30</span></div>
+        <div class="slot" data-s="pistol"><svg viewBox="0 0 60 20"><rect x="14" y="5" width="28" height="7" rx="1"/><rect x="18" y="12" width="6" height="7"/></svg><b>2</b><span id="cPistol">12</span></div>
+        <div class="slot" data-s="grenade"><svg viewBox="0 0 60 20"><circle cx="30" cy="11" r="7"/><rect x="27" y="2" width="6" height="4"/></svg><b>3</b><span id="cGren">2</span></div>
+      </div>
+      <div class="rbar" id="rbar"><i id="rfill"></i></div>
     </div>
     <div id="feed"></div>
     <div id="status"></div>
@@ -328,19 +369,69 @@ const CONFIG = {
     aux:  { damage: 7,  interval: 0.34, spread: 0.012, recoil: 0.009 },
   },
   leftArmPenalty: { spreadMul: 4, spreadAdd: 0.01, intervalMul: 1.35, recoilMul: 2.5 },
-  playerProfile: { spreadAdd: 0, intervalMul: 1, damageScale: 1 },
-  botProfile:    { spreadAdd: 0.022, intervalMul: 2.8, damageScale: 0.8 },
+  playerProfile: { spreadAdd: 0, intervalMul: 1, damageScale: 1, infinite: false },
+  botProfile:    { spreadAdd: 0.022, intervalMul: 2.8, damageScale: 0.8, infinite: true },
   bot: { reaction: 0.6, turnRate: 4.5 },
+  dropRespawn: 25,           // segundos até um drop reaparecer (partida offline)
+  grenade: { fuse: 1.8, speed: 12, radius: 4.2, maxDamage: 30, gravity: 16 },
+  startReserve: { rifle: 90, light: 120, shells: 24, heavy: 15 },
+  startGrenades: 2,
 };
 
-// Armas. A escolhida no menu é a principal; a pistola é a reserva (braço direito destruído).
+// Armas. A escolhida no menu é a principal; a pistola é a reserva. Cada arma tem carregador
+// (mag), tempo de recarga e o tipo de munição que usa na reserva.
 const WEAPONS = {
-  rifle:   { label: 'Rifle',    damage: 10, interval: 0.17,  spread: 0.006, recoil: 0.011, pellets: 1, scale: 1 },
-  smg:     { label: 'SMG',      damage: 5,  interval: 0.075, spread: 0.014, recoil: 0.006, pellets: 1, scale: 0.85 },
-  shotgun: { label: 'Escopeta', damage: 5,  interval: 0.7,   spread: 0.07,  recoil: 0.03,  pellets: 6, scale: 1.15 },
-  sniper:  { label: 'Sniper',   damage: 40, interval: 1.1,   spread: 0.002, recoil: 0.045, pellets: 1, scale: 1.1 },
-  pistol:  { label: 'Pistola',  damage: 7,  interval: 0.34,  spread: 0.012, recoil: 0.009, pellets: 1, scale: 0.8 },
+  rifle:   { label: 'Rifle',    damage: 10, interval: 0.17,  spread: 0.006, recoil: 0.011, pellets: 1, scale: 1,    mag: 30, reload: 2.0, ammo: 'rifle' },
+  smg:     { label: 'SMG',      damage: 5,  interval: 0.075, spread: 0.014, recoil: 0.006, pellets: 1, scale: 0.85, mag: 40, reload: 1.8, ammo: 'light' },
+  shotgun: { label: 'Escopeta', damage: 5,  interval: 0.7,   spread: 0.07,  recoil: 0.03,  pellets: 6, scale: 1.15, mag: 6,  reload: 2.4, ammo: 'shells' },
+  sniper:  { label: 'Sniper',   damage: 40, interval: 1.1,   spread: 0.002, recoil: 0.045, pellets: 1, scale: 1.1,  mag: 5,  reload: 2.6, ammo: 'heavy' },
+  pistol:  { label: 'Pistola',  damage: 7,  interval: 0.34,  spread: 0.012, recoil: 0.009, pellets: 1, scale: 0.8,  mag: 12, reload: 1.3, ammo: 'light' },
 };
+
+// Tipos de munição: nome no HUD e quantidade de uma caixa de drop.
+const AMMO = {
+  rifle:  { label: 'RIFLE',    amount: 30 },
+  light:  { label: 'LEVE',     amount: 40 },
+  shells: { label: 'CARTUCHO', amount: 12 },
+  heavy:  { label: 'PESADA',   amount: 8 },
+};
+
+// Arma em uso: a pistola entra no slot 2 ou quando o braço direito foi destruído.
+function activeKey(s, profile) {
+  if (s.slot === 'pistol' || s.parts.rightArm <= 0) return 'pistol';
+  return s.main || (profile && profile.weapon) || 'rifle';
+}
+
+// Layout de drops da partida. Sai da seed, então é igual nos dois lados.
+function mulberry32(a) {
+  return () => {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function makeDropLayout(seed, arena) {
+  const rnd = mulberry32(seed >>> 0);
+  const far = arena.waypoints.filter((w) => arena.spawns.every((s) => Math.hypot(w.x - s.x, w.z - s.z) >= 5));
+  const pool = far.length >= 8 ? far : arena.waypoints;
+  // Fisher-Yates com a seed (sort com comparador não é igual entre navegadores)
+  const order = pool.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const kinds = ['ammo', 'ammo', 'ammo', 'ammo', 'weapon', 'weapon', 'grenade', 'grenade'];
+  const ammoKeys = Object.keys(AMMO), gunKeys = ['smg', 'shotgun', 'sniper', 'rifle'];
+  return kinds.map((kind, id) => {
+    const w = pool[order[id]];
+    const d = { id, kind, x: w.x, z: w.z, available: true, pending: false, respawnT: 0 };
+    if (kind === 'ammo') d.ammo = ammoKeys[Math.floor(rnd() * ammoKeys.length)];
+    if (kind === 'weapon') d.weapon = gunKeys[Math.floor(rnd() * gunKeys.length)];
+    return d;
+  });
+}
 
 const PART_KEYS = ['visor', 'rightArm', 'leftArm', 'legs', 'core'];
 const PARTS = {
@@ -568,6 +659,10 @@ class RobotEntity {
       reserveEnergy: 100, isDraining: false, isRepairing: false,
       repairTime: 0, repairLatch: false, fireCooldown: 0, hopCooldown: 0,
       alive: true, respawnTimer: 0,
+      main: this.profile.weapon || 'rifle', slot: 'main',
+      mag: { main: WEAPONS[this.profile.weapon || 'rifle'].mag, pistol: WEAPONS.pistol.mag },
+      reserve: { ...CONFIG.startReserve }, grenades: CONFIG.startGrenades,
+      reload: null, reloading: false, throwT: 0, throwCooldown: 0,
     });
   }
 
@@ -615,12 +710,14 @@ class RobotEntity {
 }
 
 class CombatSystem {
-  constructor(arena, events) { this.arena = arena; this.events = events; }
+  constructor(arena, events) { this.arena = arena; this.events = events; this.throws = []; }
 
   update(robot, cmd, dt, robots) {
     const s = robot.state;
     if (!s.alive) return;
     s.fireCooldown = Math.max(0, s.fireCooldown - dt);
+    s.throwT = Math.max(0, s.throwT - dt);
+    s.throwCooldown = Math.max(0, s.throwCooldown - dt);
     this.updateRepair(robot, cmd, dt);
     if (s.isDraining) {
       s.reserveEnergy = Math.max(0, s.reserveEnergy - CONFIG.drainPerSec * dt);
@@ -628,7 +725,8 @@ class CombatSystem {
     } else if (CONFIG.reserveRegenPerSec) {
       s.reserveEnergy = Math.min(100, s.reserveEnergy + CONFIG.reserveRegenPerSec * dt);
     }
-    if (cmd.fire && !s.isRepairing && s.fireCooldown <= 0) this.fire(robot, robots);
+    this.updateAmmo(robot, cmd, dt);
+    if (cmd.fire && !s.isRepairing && !s.reload && s.slot !== 'grenade' && s.fireCooldown <= 0) this.fire(robot, robots);
   }
 
   trace(origin, dir, shooter, robots, maxDist = 80) {
@@ -644,8 +742,9 @@ class CombatSystem {
 
   weaponStats(robot) {
     const s = robot.state, pr = robot.profile, pen = CONFIG.leftArmPenalty;
-    const usingMain = s.parts.rightArm > 0;
-    const w = usingMain ? (WEAPONS[pr.weapon] || WEAPONS.rifle) : WEAPONS.pistol;
+    const key = activeKey(s, pr);
+    const usingMain = key !== 'pistol';
+    const w = WEAPONS[key];
     let spread = w.spread, interval = w.interval, recoil = w.recoil;
     if (s.parts.leftArm <= 0) {
       spread = spread * pen.spreadMul + pen.spreadAdd;
@@ -654,13 +753,24 @@ class CombatSystem {
     }
     spread += pr.spreadAdd + (s.grounded ? 0 : 0.01);
     return {
-      name: usingMain ? 'main' : 'aux', damage: Math.round(w.damage * pr.damageScale),
+      name: usingMain ? 'main' : 'aux', key, damage: Math.round(w.damage * pr.damageScale),
       interval: interval * pr.intervalMul, spread, recoil, pellets: w.pellets,
     };
   }
 
   fire(robot, robots) {
     const s = robot.state, w = this.weaponStats(robot);
+    if (!robot.profile.infinite) {
+      const mslot = w.key === 'pistol' ? 'pistol' : 'main';
+      if (s.mag[mslot] <= 0) {
+        s.fireCooldown = 0.25;
+        if (s.reserve[WEAPONS[w.key].ammo] <= 0) this.events.emit('noAmmo', { id: robot.id });
+        else this.startReload(robot);
+        return;
+      }
+      s.mag[mslot]--;
+      if (s.mag[mslot] === 0) this.startReload(robot);   // recarrega sozinha ao zerar
+    }
     s.fireCooldown = w.interval;
     const origin = robot.eye();
     for (let i = 0; i < w.pellets; i++) {
@@ -717,7 +827,7 @@ class CombatSystem {
         this.events.emit('repairNothing', { id: robot.id });
         return;
       }
-      s.isRepairing = true; s.repairTime = 0;
+      s.isRepairing = true; s.repairTime = 0; s.reload = null;   // reparar cancela a recarga
       this.events.emit('repairStart', { id: robot.id });
     }
     s.repairTime += dt;
@@ -740,6 +850,99 @@ class CombatSystem {
       s.parts[part] = PARTS[part].max;
     }
     this.events.emit('repairDone', { id: robot.id, part });
+  }
+
+  // ---- Munição, recarga e granadas
+  updateAmmo(robot, cmd, dt) {
+    const s = robot.state;
+    if (robot.profile.infinite) return;          // o bot não gasta munição
+    if (s.reload) {
+      s.reload.t -= dt;
+      if (s.reload.t <= 0) this.finishReload(robot);
+    }
+    if (cmd.reload) this.startReload(robot);
+    if (cmd.grenade) this.throwGrenade(robot);
+    s.reloading = !!s.reload;
+  }
+
+  startReload(robot) {
+    const s = robot.state, key = activeKey(s, robot.profile), w = WEAPONS[key];
+    const mslot = key === 'pistol' ? 'pistol' : 'main';
+    if (s.reload || s.isRepairing || s.throwT > 0) return;
+    if (s.mag[mslot] >= w.mag || s.reserve[w.ammo] <= 0) return;
+    s.reload = { slot: mslot, key, t: w.reload, total: w.reload };
+    this.events.emit('reloadStart', { id: robot.id, key, time: w.reload });
+  }
+
+  finishReload(robot) {
+    const s = robot.state, r = s.reload, w = WEAPONS[r.key];
+    s.reload = null;
+    const take = Math.min(w.mag - s.mag[r.slot], s.reserve[w.ammo]);
+    s.mag[r.slot] += take; s.reserve[w.ammo] -= take;
+    this.events.emit('reloadDone', { id: robot.id });
+  }
+
+  cancelReload(robot) { robot.state.reload = null; }
+
+  throwGrenade(robot) {
+    const s = robot.state;
+    if (!s.alive || s.grenades <= 0 || s.reload || s.isRepairing || s.throwCooldown > 0) return;
+    s.grenades--; s.throwT = 0.35; s.throwCooldown = 0.6;
+    const eye = robot.eye(), d = aimDirection(s.yaw, s.pitch), v = CONFIG.grenade.speed;
+    const g = { owner: robot.id, x: eye.x + d.x * 0.5, y: eye.y - 0.2, z: eye.z + d.z * 0.5,
+      vx: d.x * v, vy: d.y * v + 4, vz: d.z * v, fuse: CONFIG.grenade.fuse };
+    this.throws.push(g);
+    this.events.emit('throw', { id: robot.id, g });
+  }
+
+  // Granadas: voo com gravidade, quicam em paredes e no chão; explodem quando o fusível acaba.
+  stepGrenades(dt, robots) {
+    const G = CONFIG.grenade, n = 2, h = dt / n;
+    for (const g of this.throws) {
+      for (let i = 0; i < n; i++) {
+        g.vy -= G.gravity * h;
+        this.moveGrenade(g, 'x', g.vx * h);
+        this.moveGrenade(g, 'y', g.vy * h);
+        this.moveGrenade(g, 'z', g.vz * h);
+        if (g.y < 0.08) { g.y = 0.08; g.vy = -g.vy * 0.35; g.vx *= 0.7; g.vz *= 0.7; }
+      }
+      g.fuse -= dt;
+      if (g.fuse <= 0) { g.done = true; this.explode(g, robots); }
+    }
+    this.throws = this.throws.filter((g) => !g.done);
+  }
+
+  moveGrenade(g, axis, d) {
+    if (!d) return;
+    g[axis] += d;
+    const r = 0.08;
+    for (const b of this.arena.boxes) {
+      if (g.x < b.min.x - r || g.x > b.max.x + r || g.y < b.min.y - r || g.y > b.max.y + r ||
+          g.z < b.min.z - r || g.z > b.max.z + r) continue;
+      g[axis] -= d;
+      g['v' + axis] *= -0.4;
+      return;
+    }
+  }
+
+  // O dano é calculado por quem arremessou e enviado aos outros como hit.
+  explode(g, robots) {
+    const G = CONFIG.grenade;
+    this.events.emit('explode', { x: g.x, y: g.y, z: g.z, owner: g.owner, radius: G.radius });
+    if (g.owner !== 'player') return;
+    const pt = { x: g.x, y: g.y, z: g.z };
+    for (const r of robots) {
+      if (r.id === 'player' || !r.state.alive) continue;
+      for (const key of PART_KEYS) {
+        const c = partCenter(r.state, key);
+        const d = Math.hypot(c.x - pt.x, c.y - pt.y, c.z - pt.z);
+        if (d >= G.radius) continue;
+        const amount = Math.round(G.maxDamage * (1 - d / G.radius) * 0.5);
+        if (amount <= 0) continue;
+        if (this.onRemoteHit) this.onRemoteHit(key, amount);
+        this.applyDamage(r, key, amount, 'player', pt);
+      }
+    }
   }
 
   kill(robot) {
@@ -902,6 +1105,7 @@ class LocalSession {
 
   startMatch() {
     this.state.score.player = 0; this.state.score.bot = 0;
+    this.combat.throws = [];
     this.state.robots.player.reset({ x: 0, z: 14, yaw: 0 });
     this.resetBot();
   }
@@ -920,6 +1124,7 @@ class LocalSession {
   // Depois de uma eliminação: os dois voltam ao spawn, curados.
   roundReset() {
     const { bot, player } = this.state.robots;
+    this.combat.throws = [];
     player.reset(this.farthestSpawn(bot.state));
     if (!this.remote) this.resetBot();
   }
@@ -945,6 +1150,7 @@ class LocalSession {
     for (const r of list) if (r.state.alive) r.move(cmds[r.id], dt, this.arena, this.events);
     if (!this.remote) this.separate(player, bot);
     for (const r of list) this.combat.update(r, cmds[r.id], dt, [player, bot]);
+    this.combat.stepGrenades(dt, [player, bot]);
     this.state.tick++;
   }
 
@@ -1008,6 +1214,23 @@ const Textures = {
     g.fillStyle = r; g.fillRect(0, 0, 64, 64);
   }),
 };
+
+// Textos e rótulos dos drops
+function dropText(d) {
+  if (d.kind === 'ammo') return 'MUNIÇÃO ' + AMMO[d.ammo].label;
+  if (d.kind === 'weapon') return 'ARMA ' + WEAPONS[d.weapon].label.toUpperCase();
+  return 'GRANADA';
+}
+
+function dropLabel(text) {
+  return canvasTexture(256, (g, s) => {
+    g.fillStyle = 'rgba(8,14,28,.85)'; g.fillRect(0, 88, s, 80);
+    g.strokeStyle = '#3ee7ff'; g.lineWidth = 4; g.strokeRect(4, 92, s - 8, 72);
+    g.fillStyle = '#dff6ff'; g.font = 'bold 24px system-ui,sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, s / 2, s / 2);
+  });
+}
 
 class RobotView {
   constructor(scene, effects) {
@@ -1090,8 +1313,12 @@ class RobotView {
     // Passos: pernas e braços balançam para frente e para trás. Braços sobem ao reparar.
     const swing = Math.sin(this.walk) * 0.08 * moving;
     this.parts.legs.group.position.z = swing;
-    this.parts.rightArm.group.position.set(0, st.isRepairing ? 0.14 : 0, -swing);
-    this.parts.leftArm.group.position.set(0, st.isRepairing ? 0.14 : 0, swing);
+    // Recarga: os braços sobem para o peito. Arremesso: o braço direito vai para a frente.
+    const rl = st.reloading ? 1 : 0;
+    const thr = st.throwT > 0 ? Math.sin(Math.PI * (1 - st.throwT / 0.35)) : 0;
+    const lift = st.isRepairing ? 0.14 : 0;
+    this.parts.rightArm.group.position.set(0, lift + rl * 0.1 + thr * 0.1, -swing - rl * 0.1 - thr * 0.35);
+    this.parts.leftArm.group.position.set(0, lift + rl * 0.1, swing - rl * 0.1);
 
     for (const key of PART_KEYS) {
       const p = this.parts[key], ratio = st.parts[key] / PARTS[key].max;
@@ -1109,7 +1336,7 @@ class RobotView {
     this.reactorMat.color.set(st.isDraining ? (Math.sin(time * 14) > 0 ? 0xff2040 : 0x400010) : 0xffd9e3);
     this.reactor.rotation.y += dt * 2;
     this.reactor.scale.setScalar(st.isRepairing || st.isDraining ? 1 + 0.25 * Math.sin(time * 9) ** 2 : 1);
-    this.gun.position.set(st.parts.rightArm > 0 ? 0.55 : -0.55, 1.0, -0.3 - this.kick * 0.12);
+    this.gun.position.set(st.parts.rightArm > 0 ? 0.55 : -0.55, 1.0 - rl * 0.15 - thr * 0.1, -0.3 - this.kick * 0.12 - thr * 0.2);
     this.gun.scale.setScalar(st.parts.rightArm > 0 ? 1 : 0.75);
     this.gun.rotation.x = st.pitch;
 
@@ -1138,6 +1365,19 @@ class Effects {
       m.visible = false; m.userData.life = 0; scene.add(m); this.tracers.push(m);
     }
     this.nextTracer = 0;
+    this.blasts = [];
+    for (let i = 0; i < 3; i++) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({
+        color: 0xffb040, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      m.visible = false; scene.add(m); this.blasts.push(m);
+    }
+  }
+
+  // Onda da explosão: cresce até o raio da granada e some.
+  blast(p, radius) {
+    const m = this.blasts.find((b) => !b.visible) || this.blasts[0];
+    m.position.set(p.x, p.y, p.z);
+    m.visible = true; m.userData.life = 0.35; m.userData.radius = radius;
   }
 
   pool(scene, count, geo, mat) {
@@ -1186,6 +1426,14 @@ class Effects {
   }
 
   update(dt) {
+    for (const m of this.blasts) {
+      if (!m.visible) continue;
+      m.userData.life -= dt;
+      const k = Math.max(0, m.userData.life / 0.35);
+      m.scale.setScalar(0.4 + m.userData.radius * 0.7 * (1 - k));
+      m.material.opacity = k * 0.6;
+      if (m.userData.life <= 0) m.visible = false;
+    }
     for (const [pool, gravity, grow] of [[this.sparks, 12, false], [this.smoke, 0, true]]) {
       pool.items.forEach((it, i) => {
         if (it.life <= 0) return;
@@ -1275,22 +1523,28 @@ class SceneView {
       m.position.set(x, y, z);
       m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x0a1222 })));
       parent.add(m);
+      return m;
     };
     this.mainGun = new THREE.Group();
     box(this.mainGun, 0.09, 0.1, 0.34, lambert(0x3a4866), 0, 0, 0);
     box(this.mainGun, 0.04, 0.04, 0.22, lambert(0x1c2438), 0, 0.01, -0.27);
     box(this.mainGun, 0.022, 0.012, 0.26, basic(0x3ee7ff), 0, 0.058, -0.02);
     box(this.mainGun, 0.11, 0.11, 0.24, lambert(PARTS.rightArm.color), 0.015, -0.08, 0.2);
+    this.mainMag = box(this.mainGun, 0.05, 0.14, 0.07, lambert(0x2a3550), 0, -0.13, -0.02);
     this.auxGun = new THREE.Group();
     for (const x of [-0.022, 0.022]) box(this.auxGun, 0.028, 0.028, 0.22, lambert(0x1c2438), x, 0, -0.18);
     box(this.auxGun, 0.09, 0.075, 0.2, lambert(0x4a3a70), 0, 0, 0);
     box(this.auxGun, 0.02, 0.012, 0.16, basic(0xd7a6ff), 0, 0.045, 0);
     box(this.auxGun, 0.1, 0.1, 0.22, lambert(PARTS.leftArm.color), -0.015, -0.065, 0.17);
+    this.auxMag = box(this.auxGun, 0.04, 0.12, 0.05, lambert(0x2a3550), 0, -0.1, -0.02);
     this.muzzle = new THREE.Mesh(new THREE.OctahedronGeometry(0.06),
       new THREE.MeshBasicMaterial({ color: 0xfff1a8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.muzzle.visible = false;
     this.muzzle.position.z = -0.42;
-    this.weapon.add(this.mainGun, this.auxGun, this.muzzle);
+    this.grenadeHand = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), lambert(0x35e08a));
+    this.grenadeHand.position.set(0.12, -0.12, -0.42);
+    this.grenadeHand.visible = false;
+    this.weapon.add(this.mainGun, this.auxGun, this.muzzle, this.grenadeHand);
     this.weapon.scale.setScalar(0.72);
     this.vmScene.add(this.weapon);
     this.muzzleT = 0;
@@ -1311,6 +1565,45 @@ class SceneView {
     if (this.ratio <= 0.85) return;
     this.ratio = Math.max(0.85, this.ratio - 0.25);
     this.resize();
+  }
+
+  // Caixas de drop no chão, com rótulo. Somem quando alguém pega.
+  setDrops(list) {
+    for (const v of this.dropViews || []) this.scene.remove(v.root);
+    this.dropViews = list.map((d) => {
+      const color = d.kind === 'ammo' ? 0x3ee7ff : d.kind === 'weapon' ? 0xffa040 : 0x35e08a;
+      const root = new THREE.Group();
+      const geo = new THREE.BoxGeometry(0.42, 0.42, 0.42);
+      const box = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.35 }));
+      box.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x061022 })));
+      root.add(box);
+      const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: dropLabel(dropText(d)), transparent: true, depthWrite: false }));
+      label.scale.set(1.9, 1.9, 1); label.position.y = 0.95;
+      root.add(label);
+      root.position.set(d.x, 0.3, d.z);
+      this.scene.add(root);
+      return { d, root, box };
+    });
+  }
+
+  // Granadas em voo: verdes as suas, vermelhas as do adversário.
+  syncGrenades(list) {
+    if (!this.grenadeMeshes) {
+      this.grenadeMeshes = [];
+      const geo = new THREE.SphereGeometry(0.1, 12, 10);
+      for (let i = 0; i < 8; i++) {
+        const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x35e08a, emissive: 0x35e08a, emissiveIntensity: 0.5 }));
+        m.visible = false; this.scene.add(m); this.grenadeMeshes.push(m);
+      }
+    }
+    this.grenadeMeshes.forEach((m, i) => {
+      const g = list[i];
+      m.visible = !!g;
+      if (!g) return;
+      m.position.set(g.x, g.y, g.z);
+      const c = g.owner === 'player' ? 0x35e08a : 0xff4f5e;
+      m.material.color.set(c); m.material.emissive.set(c);
+    });
   }
 
   kick() { this.kickT = 1; this.muzzleT = 0.045; }
@@ -1339,13 +1632,29 @@ class SceneView {
     }
     this.botView.update(game.state.robots.bot.state, alpha, dt, time);
     this.effects.update(dt);
+    this.syncGrenades(game.session.combat.throws);
+    for (const v of this.dropViews || []) {
+      v.root.visible = v.d.available && !inMenu;
+      v.box.rotation.y = time * 1.5;
+      v.box.position.y = Math.sin(time * 2 + v.d.id) * 0.08;
+    }
 
-    const useAux = st.parts.rightArm <= 0;
+    const key = activeKey(st, CONFIG.playerProfile);
+    const mode = st.slot === 'grenade' ? 'grenade' : key === 'pistol' ? 'pistol' : 'main';
+    const useAux = mode === 'pistol';
     const targetSide = useAux ? -1 : 1;
     this.side += (targetSide - this.side) * Math.min(1, dt * 10);
-    this.mainGun.visible = !useAux;
-    this.auxGun.visible = useAux;
-    this.weapon.scale.setScalar(0.72 * (useAux ? WEAPONS.pistol : (WEAPONS[CONFIG.playerProfile.weapon] || WEAPONS.rifle)).scale);
+    this.mainGun.visible = mode === 'main';
+    this.auxGun.visible = mode === 'pistol';
+    this.grenadeHand.visible = mode === 'grenade' && st.grenades > 0 && st.throwT <= 0;
+    this.weapon.scale.setScalar(0.72 * WEAPONS[key].scale);
+    // Recarga: a arma inclina e o pente sai e volta. Arremesso: o braço vai para a frente.
+    const rp = st.reload ? 1 - st.reload.t / st.reload.total : -1;
+    const reloadTarget = rp >= 0 ? Math.sin(Math.PI * rp) : 0;
+    this.reloadK = (this.reloadK || 0) + (reloadTarget - (this.reloadK || 0)) * Math.min(1, dt * 12);
+    const magOut = rp >= 0 ? 1 - Math.abs(2 * rp - 1) : 0;
+    (useAux ? this.auxMag : this.mainMag).position.y = (useAux ? -0.1 : -0.13) - magOut * 0.22;
+    const throwK = st.throwT > 0 ? Math.sin(Math.PI * (1 - st.throwT / 0.35)) : 0;
     if (st.moving && st.grounded && st.alive) this.bob += dt * (st.sprinting ? 13 : 9);
     this.kickT = Math.max(0, this.kickT - dt * 9);
     this.muzzleT -= dt;
@@ -1354,9 +1663,10 @@ class SceneView {
     const lower = st.isRepairing ? 0.14 : 0;
     this.weapon.position.set(
       this.side * Math.min(0.21, 0.13 * this.aspect + 0.03) + Math.cos(this.bob * 0.5) * 0.006,
-      -0.2 - lower + Math.sin(this.bob) * 0.007,
-      -0.55 + this.kickT * 0.05);
-    this.weapon.rotation.set(st.isRepairing ? -0.5 : this.kickT * 0.07, this.side * 0.04, st.isRepairing ? this.side * 0.5 : 0);
+      -0.2 - lower - this.reloadK * 0.12 + Math.sin(this.bob) * 0.007,
+      -0.55 + this.kickT * 0.05 - throwK * 0.12);
+    this.weapon.rotation.set((st.isRepairing ? -0.5 : this.kickT * 0.07) - this.reloadK * 0.35 - throwK * 0.4,
+      this.side * 0.04, st.isRepairing ? this.side * 0.5 : this.reloadK * this.side * 0.2);
 
     this.renderer.clear();
     this.renderer.render(this.scene, cam);
@@ -1444,6 +1754,15 @@ class AudioSystem {
   }
   repairDone() { [523, 659, 784, 1047].forEach((f, i) => this.tone('triangle', f, f, 0.16, 0.22, i * 0.07)); }
   death() { this.tone('sawtooth', 300, 30, 0.9, 0.35); this.noise(1500, 80, 0.6, 0.8, 0.4); }
+  // Recarga: três cliques (pente sai, pente entra, ferrolho). t = duração em segundos.
+  reloadSound(t) {
+    this.tone('square', 900, 650, 0.05, 0.16);
+    this.tone('square', 520, 380, 0.07, 0.16, t * 0.45);
+    this.tone('square', 1100, 1500, 0.06, 0.2, t * 0.9);
+  }
+  pickup() { this.tone('triangle', 660, 990, 0.12, 0.22); this.tone('triangle', 990, 1320, 0.14, 0.2, 0.09); }
+  throwSound() { this.noise(900, 400, 1.5, 0.18, 0.2); this.tone('sine', 420, 220, 0.14, 0.12); }
+  explode() { this.noise(900, 90, 0.7, 0.7, 0.8); this.tone('sawtooth', 160, 36, 0.55, 0.35); }
 
   startRepair() {
     if (!this.ctx || this.repairNodes) return;
@@ -1491,6 +1810,8 @@ class HUD {
       selfFill: $('selfFill'), selfBar: $('selfBar'), selfRes: $('selfRes'),
       botFill: $('botFill'), botBar: $('botBar'), botStatus: $('botStatus'),
       scoreP: $('scoreP'), scoreB: $('scoreB'), noise: $('static'),
+      ammo: $('ammoHud'), aName: $('aName'), aMag: $('aMag'), aRes: $('aRes'), rbar: $('rbar'), rfill: $('rfill'),
+      cMain: $('cMain'), cPistol: $('cPistol'), cGren: $('cGren'),
     };
     this.sil = {};
     for (const [who, id] of [['player', 'selfSil'], ['bot', 'botSil']]) {
@@ -1583,6 +1904,23 @@ class HUD {
     }
     this.set('st', lines.join('\n'), (v) => { this.el.status.textContent = v; });
 
+    // Munição e slots no estilo do jogo
+    const wk = activeKey(s, CONFIG.playerProfile), w = WEAPONS[wk];
+    const mslot = wk === 'pistol' ? 'pistol' : 'main';
+    const grenade = s.slot === 'grenade';
+    this.set('an', grenade ? 'GRANADAS' : w.label.toUpperCase(), (v) => { this.el.aName.textContent = v; });
+    this.set('am', grenade ? s.grenades : s.mag[mslot], (v) => { this.el.aMag.textContent = v; });
+    this.set('ar', grenade ? '' : '/ ' + s.reserve[w.ammo], (v) => { this.el.aRes.textContent = v; });
+    this.set('cm', s.mag.main, (v) => { this.el.cMain.textContent = v; });
+    this.set('cp', s.mag.pistol, (v) => { this.el.cPistol.textContent = v; });
+    this.set('cg', s.grenades, (v) => { this.el.cGren.textContent = v; });
+    this.set('slot', s.slot, (v) => {
+      for (const b of this.el.ammo.querySelectorAll('.slot')) b.classList.toggle('on', b.dataset.s === v);
+    });
+    const rel = s.reload;
+    this.set('arl', !!rel, (v) => { this.el.rbar.classList.toggle('on', v); });
+    if (rel) this.el.rfill.style.width = Math.round((1 - rel.t / rel.total) * 100) + '%';
+
     // Abertura da mira proporcional à dispersão real
     const spread = game.session.combat.weaponStats(player).spread;
     const px = spread / (game.view.camera.fov * Math.PI / 180) * window.innerHeight;
@@ -1613,6 +1951,7 @@ class InputController {
     this.mouseFire = false; this.mouseDrag = false; this.touchFire = false; this.touchRepair = false;
     this.autoFire = false;
     this.jumpQueued = false; this.fireQueued = false;
+    this.reloadQueued = false; this.grenadeQueued = false; this.swapQueued = false;
     this.releasers = [];
     this.bindKeyboardMouse();
     this.bindTouch();
@@ -1638,6 +1977,8 @@ class InputController {
     addEventListener('keydown', (e) => {
       if (!this.enabled) return;
       if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.jumpQueued = true; }
+      if (!e.repeat && e.code === 'KeyT') this.reloadQueued = true;
+      if (!e.repeat && e.code === 'KeyG') this.grenadeQueued = true;
       this.keys.add(e.code);
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -1742,12 +2083,16 @@ class InputController {
         auto.innerHTML = 'AUTO<br>' + (this.autoFire ? 'ON' : 'OFF');
       },
     });
+    this.pointer($('tReload'), { down: () => { this.reloadQueued = true; } });
+    this.pointer($('tGren'), { down: () => { this.grenadeQueued = true; } });
+    this.pointer($('tArma'), { down: () => { this.swapQueued = true; } });
   }
 
   releaseAll() {
     this.keys.clear();
     this.mouseFire = this.mouseDrag = false;
     this.jumpQueued = this.fireQueued = false;
+    this.reloadQueued = this.grenadeQueued = this.swapQueued = false;
     for (const end of this.releasers) end();
   }
 
@@ -1764,7 +2109,9 @@ class InputController {
       jump: this.jumpQueued,
       fire: this.mouseFire || this.touchFire || this.fireQueued,
       repair: this.keys.has('KeyR') || this.touchRepair,
+      reload: this.reloadQueued, grenade: this.grenadeQueued, swap: this.swapQueued, fireEdge: this.fireQueued,
     };
+    this.reloadQueued = this.grenadeQueued = this.swapQueued = false;
     this.jumpQueued = this.fireQueued = false;
     return cmd;
   }
@@ -1784,6 +2131,7 @@ class Game {
     this.audio = new AudioSystem();
     this.hud = new HUD();
     this.paused = false;
+    this.drops = []; this.dropSeed = 0;
     this.net = null; this.netCode = '';
     this.countdown = 0; this.matchLeft = CONFIG.matchSeconds; this.matchOver = false; this.roundPending = false;
     this.session.combat.onRemoteHit = (part, amount) => {
@@ -1868,6 +2216,30 @@ class Game {
       this.hud.toast(e.part === 'core' ? 'NÚCLEO ESTABILIZADO' : `${PARTS[e.part].name} RESTAURADO`, 'good');
     });
 
+    on('reloadStart', (e) => {
+      if (e.id !== 'player') return;
+      this.audio.reloadSound(e.time);
+      this.hud.toast('RECARREGANDO', 'dim', 'reload');
+    });
+    on('reloadDone', (e) => { if (e.id === 'player') this.audio.tone('square', 1200, 1200, 0.05, 0.2); });
+    on('noAmmo', (e) => {
+      if (e.id !== 'player') return;
+      this.audio.tone('square', 220, 200, 0.06, 0.2);
+      this.hud.toast('SEM MUNIÇÃO', 'alert', 'noammo');
+    });
+    on('throw', (e) => {
+      this.audio.throwSound();
+      const g = e.g;
+      if (e.id === 'player' && this.session.remote) {
+        this.sendNet({ type: 'grenade', x: g.x, y: g.y, z: g.z, vx: g.vx, vy: g.vy, vz: g.vz });
+      }
+    });
+    on('explode', (e) => {
+      this.view.effects.burst(e, 0xffb040, 40, 9);
+      this.view.effects.blast(e, e.radius);
+      this.audio.explode();
+    });
+
     on('death', (e) => {
       if (e.id === 'bot') {
         this.view.botView.die();
@@ -1885,6 +2257,65 @@ class Game {
     });
   }
 
+  // ---- Drops: o layout sai da seed. Offline a coleta é local; online o servidor decide quem pega.
+  setupDrops(seed) {
+    this.drops = makeDropLayout(seed, this.arena);
+    this.view.setDrops(this.drops);
+  }
+
+  checkPickups() {
+    for (const d of this.drops) {
+      if (!d.available && !this.session.remote && d.respawnT > 0 && (d.respawnT -= CONFIG.step) <= 0) d.available = true;
+    }
+    const p = this.state.robots.player.state;
+    if (!p.alive || this.session.frozen) return;
+    for (const d of this.drops) {
+      if (!d.available || d.pending || Math.hypot(d.x - p.x, d.z - p.z) > 1.1) continue;
+      if (this.session.remote) { d.pending = true; this.sendNet({ type: 'take', id: d.id }); }
+      else { d.available = false; d.respawnT = CONFIG.dropRespawn; this.applyPickup(d); }
+    }
+  }
+
+  setDropAvailable(id, value) { if (this.drops[id]) this.drops[id].available = value; }
+
+  onTook(id) {
+    const d = this.drops[id];
+    if (!d) return;
+    d.pending = false; d.available = false;
+    this.applyPickup(d);
+  }
+
+  onNope(id) { if (this.drops[id]) this.drops[id].pending = false; }
+
+  applyPickup(d) {
+    const s = this.state.robots.player.state;
+    if (d.kind === 'ammo') {
+      const a = AMMO[d.ammo];
+      s.reserve[d.ammo] += a.amount;
+      this.hud.toast(`+${a.amount} MUNIÇÃO ${a.label}`, 'good');
+    } else if (d.kind === 'weapon') {
+      const w = WEAPONS[d.weapon];
+      s.main = d.weapon; s.mag.main = w.mag; s.slot = 'main';
+      s.reserve[w.ammo] += w.mag * 2;
+      s.reload = null;
+      this.hud.toast(`ARMA: ${w.label.toUpperCase()}`, 'good');
+    } else {
+      s.grenades += 2;
+      this.hud.toast('+2 GRANADAS', 'good');
+    }
+    this.audio.pickup();
+  }
+
+  // Troca de slot: 1 = arma principal, 2 = pistola, 3 = granadas. Trocar cancela a recarga.
+  setSlot(slot) {
+    const p = this.state.robots.player.state;
+    if (!p.alive || p.slot === slot) return;
+    this.session.combat.cancelReload(this.state.robots.player);
+    p.slot = slot;
+  }
+
+  cycleSlot() { this.setSlot(this.state.robots.player.state.slot === 'main' ? 'pistol' : 'main'); }
+
   // ---- Online: 1x1 com o slot do bot. O servidor aceita salas de até 5.
   sendNet(msg) { if (this.net && this.net.readyState === 1) this.net.send(JSON.stringify(msg)); }
 
@@ -1894,7 +2325,7 @@ class Game {
     this.sendNet({ type: 'state', st: {
       x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, alive: s.alive, parts: s.parts,
       isDraining: s.isDraining, isRepairing: s.isRepairing, moving: s.moving,
-      sprinting: s.sprinting, grounded: s.grounded, reserveEnergy: s.reserveEnergy } });
+      sprinting: s.sprinting, grounded: s.grounded, reserveEnergy: s.reserveEnergy, reloading: s.reloading, throwT: s.throwT } });
   }
 
   netStatus(text) { this.$('netMsg').textContent = text; }
@@ -2001,7 +2432,14 @@ class Game {
       this.netStatus(`Na sala "${this.roomName || 'Sala'}". Esperando o adversário… (${m.count}/5)`);
     } else if (m.type === 'error') {
       this.inRoom = false; this.setLobbyView(); this.netStatus(m.msg); this.refreshRooms();
-    } else if (m.type === 'start') this.startOnline();
+    } else if (m.type === 'start') this.startOnline(m.seed);
+    else if (m.type === 'took') this.onTook(m.id);
+    else if (m.type === 'nope') this.onNope(m.id);
+    else if (m.type === 'taken') this.setDropAvailable(m.id, false);
+    else if (m.type === 'respawn') this.setDropAvailable(m.id, true);
+    else if (m.type === 'grenade' && this.session.remote) {
+      this.session.combat.throws.push({ owner: 'bot', x: m.x, y: m.y, z: m.z, vx: m.vx, vy: m.vy, vz: m.vz, fuse: CONFIG.grenade.fuse });
+    }
     else if (m.type === 'state') this.applyRemote(m.st);
     else if (m.type === 'death' && this.session.remote) this.remoteDied();
     else if (m.type === 'hit' && this.session.remote && this.state.phase === 'playing' && !this.session.frozen) {
@@ -2021,9 +2459,9 @@ class Game {
     this.roundStart();
   }
 
-  startOnline() {
+  startOnline(seed) {
     this.session.remote = true;
-    this.play(true);
+    this.play(true, seed);
     this.hud.toast('PARTIDA ONLINE', 'good');
   }
 
@@ -2035,7 +2473,7 @@ class Game {
     b.px = b.x; b.py = b.y; b.pz = b.z;
     Object.assign(b, { x: st.x, y: st.y, z: st.z, yaw: st.yaw, pitch: st.pitch, alive: st.alive,
       isDraining: st.isDraining, isRepairing: st.isRepairing, moving: st.moving,
-      sprinting: st.sprinting, grounded: st.grounded, reserveEnergy: st.reserveEnergy });
+      sprinting: st.sprinting, grounded: st.grounded, reserveEnergy: st.reserveEnergy, reloading: st.reloading, throwT: st.throwT });
     b.parts = { ...st.parts };
     void wasAlive;
   }
@@ -2107,10 +2545,13 @@ class Game {
 
     addEventListener('keydown', (e) => {
       if (this.state.phase === 'menu' || e.repeat) return;
+      // Teclas de dígito: com o painel de debug aberto são de debug; fora dele trocam de arma.
+      const debugOpen = !$('debug').hidden;
       if (e.code === 'KeyB') this.toggleDebug();
-      else if (/^(Digit|Numpad)[1-5]$/.test(e.code)) this.debugDamage(PART_KEYS[+e.code.slice(-1) - 1], 20);
-      else if (e.code === 'Digit9') this.session.resetBot();
-      else if (e.code === 'Digit0') this.healPlayer();
+      else if (debugOpen && /^(Digit|Numpad)[1-5]$/.test(e.code)) this.debugDamage(PART_KEYS[+e.code.slice(-1) - 1], 20);
+      else if (debugOpen && e.code === 'Digit9') this.session.resetBot();
+      else if (debugOpen && e.code === 'Digit0') this.healPlayer();
+      else if (!debugOpen && /^(Digit|Numpad)[1-3]$/.test(e.code)) this.setSlot(['main', 'pistol', 'grenade'][+e.code.slice(-1) - 1]);
       else if (e.code === 'Escape' && this.state.phase === 'playing' && (this.input.touchMode || this.input.noPointerLock)) {
         this.paused ? this.resume() : this.pause();
       }
@@ -2133,11 +2574,12 @@ class Game {
     this.$('mTouch').textContent = this.$('pTouch').textContent = 'Controles touch: ' + touch;
     this.$('pSound').textContent = 'Som: ' + (this.audio.muted ? 'Não' : 'Sim');
     this.$('btnPause').hidden = !(this.input.touchMode || this.input.noPointerLock);
-    this.$('hint').textContent = this.input.touchMode ? '' : 'R reparar · Shift correr · B debug · Esc pausa';
+    this.$('hint').textContent = this.input.touchMode ? '' : 'R reparar · T recarregar · G granada · 1/2/3 armas · Shift correr · B debug · Esc pausa';
   }
 
   applyTouchLayout() {
     this.$('touch').hidden = !(this.input.touchMode && this.state.phase !== 'menu');
+    this.$('ammoHud').classList.toggle('touch', this.input.touchMode);
     this.refreshLabels();
   }
 
@@ -2155,11 +2597,13 @@ class Game {
     if (this.state.phase === 'playing') this.hud.toast('BOT ' + (this.state.botMode === 'active' ? 'ATIVO' : 'ESTÁTICO'), 'dim');
   }
 
-  play(online = false) {
+  play(online = false, seed = null) {
     if (!online) this.closeNet();
     this.$('lobby').hidden = true;
     this.audio.unlock();
     CONFIG.playerProfile.weapon = this.weapon;
+    this.dropSeed = seed ?? Math.floor(Math.random() * 2147483647);
+    this.setupDrops(this.dropSeed);
     this.session.startMatch();
     this.state.phase = 'playing';
     this.input.yaw = 0; this.input.pitch = 0; this.input.enabled = true;
@@ -2241,6 +2685,7 @@ class Game {
     this.state.phase = 'playing';
     this.input.enabled = true;
     this.session.startMatch();
+    this.setupDrops(Math.floor(Math.random() * 2147483647));
     this.roundStart();
     this.input.requestLock();
   }
@@ -2280,18 +2725,24 @@ class Game {
 
   // ---- Loop principal: simulação em passo fixo, renderização livre
   tick() {
-    const player = this.state.robots.player;
+    const player = this.state.robots.player, p = player.state;
     let cmd = null;
-    if (player.state.alive && this.input.enabled && this.countdown <= 0 && !this.matchOver) {
+    if (p.alive && this.input.enabled && this.countdown <= 0 && !this.matchOver) {
       cmd = this.input.buildCommand();
       Object.assign(cmd, this.viewAngles());
-      if (this.input.touchMode && this.input.autoFire && !player.state.isRepairing) {
+      // No slot de granada cada clique arremessa uma (não é disparo contínuo)
+      if (p.slot === 'grenade') { cmd.grenade = cmd.grenade || cmd.fireEdge; cmd.fire = false; }
+      if (cmd.swap) this.cycleSlot();
+      if (this.input.touchMode && this.input.autoFire && !p.isRepairing && !p.reload && p.slot !== 'grenade') {
         const res = this.session.combat.trace(player.eye(), aimDirection(cmd.yaw, cmd.pitch), player,
           Object.values(this.state.robots));
         if (res.hit) cmd.fire = true;
       }
+    } else {
+      this.input.reloadQueued = this.input.grenadeQueued = this.input.swapQueued = false;
     }
     this.session.step(CONFIG.step, cmd);
+    this.checkPickups();
     if (this.roundPending) { this.roundPending = false; this.roundStart(); }
   }
 
