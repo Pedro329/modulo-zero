@@ -371,7 +371,7 @@ const CONFIG = {
   },
   leftArmPenalty: { spreadMul: 4, spreadAdd: 0.01, intervalMul: 1.35, recoilMul: 2.5 },
   playerProfile: { spreadAdd: 0, intervalMul: 1, damageScale: 1, infinite: false },
-  botProfile:    { spreadAdd: 0.022, intervalMul: 2.8, damageScale: 0.8, infinite: true },
+  botProfile:    { spreadAdd: 0.022, intervalMul: 2.8, damageScale: 0.8, infinite: false },   // o bot gasta munição como o jogador
   bot: { reaction: 0.6, turnRate: 4.5 },
   dropRespawn: 25,           // segundos até um drop reaparecer (partida offline)
   grenade: { fuse: 1.8, speed: 12, radius: 4.2, maxDamage: 30, gravity: 16 },
@@ -401,6 +401,24 @@ const AMMO = {
 function activeKey(s, profile) {
   if (s.slot === 'pistol' || s.parts.rightArm <= 0) return 'pistol';
   return s.main || (profile && profile.weapon) || 'rifle';
+}
+
+// Aplica uma caixa de drop no estado de um robô (jogador ou bot). Devolve o texto do aviso.
+function applyDrop(s, d) {
+  if (d.kind === 'ammo') {
+    const a = AMMO[d.ammo];
+    s.reserve[d.ammo] += a.amount;
+    return `+${a.amount} MUNIÇÃO ${a.label}`;
+  }
+  if (d.kind === 'weapon') {
+    const w = WEAPONS[d.weapon];
+    s.main = d.weapon; s.mag.main = w.mag; s.slot = 'main';
+    s.reserve[w.ammo] += w.mag * 2;
+    s.reload = null;
+    return `ARMA: ${w.label.toUpperCase()}`;
+  }
+  s.grenades += 2;
+  return '+2 GRANADAS';
 }
 
 // Layout de drops da partida. Sai da seed, então é igual nos dois lados.
@@ -956,11 +974,23 @@ class CombatSystem {
 
 // O bot gera o mesmo tipo de comando que um jogador humano geraria.
 class BotAI {
-  constructor(bot, player, arena) { this.bot = bot; this.player = player; this.arena = arena; this.reset(); }
+  constructor(bot, player, arena) { this.bot = bot; this.player = player; this.arena = arena; this.drops = []; this.reset(); }
+
+  // Caixa disponível mais próxima do bot.
+  nearestDrop(b) {
+    let best = null, bd = Infinity;
+    for (const d of this.drops) {
+      if (!d.available) continue;
+      const dd = Math.hypot(d.x - b.x, d.z - b.z);
+      if (dd < bd) { bd = dd; best = d; }
+    }
+    return best;
+  }
 
   reset() {
     this.path = []; this.seen = 0; this.hidden = 0; this.alert = 0; this.lastKnown = null;
     this.aimPart = 'core'; this.aimTimer = 0; this.stuckTimer = 0; this.stuckFrom = null; this.seekingCover = false;
+    this.exposed = 0; this.hideT = 0; this.goalDrop = null;
   }
 
   notice(p) { this.lastKnown = { x: p.x, z: p.z }; this.alert = 3; }
@@ -981,10 +1011,26 @@ class BotAI {
     const see = p.alive && (
       this.arena.lineOfSight(eye, { x: p.x, y: p.y + 1.25, z: p.z }) ||
       this.arena.lineOfSight(eye, { x: p.x, y: p.y + 1.85, z: p.z }));
-    if (see) { this.seen += dt; this.hidden = 0; this.notice(p); }
-    else { this.seen = 0; this.hidden += dt; this.alert -= dt; }
+    if (see) { this.seen += dt; this.hidden = 0; this.notice(p); this.exposed += dt; }
+    else { this.seen = 0; this.hidden += dt; this.alert -= dt; this.exposed = Math.max(0, this.exposed - dt * 0.5); }
 
-    const needs = b.isDraining || PART_KEYS.some((k) => b.parts[k] <= 0);
+    // Esconde-se depois de um tempo exposto (ou antes, se estiver ferido): 1,6 s na cobertura
+    const hurt = PART_KEYS.some((k) => b.parts[k] < PARTS[k].max * 0.5);
+    if (see && this.hideT <= 0 && (this.exposed > 1.8 || (hurt && this.exposed > 0.6))) {
+      this.hideT = 1.6; this.exposed = 0; this.seekingCover = false;
+    }
+    this.hideT -= dt;
+    const hiding = this.hideT > 0;
+    const broken = b.isDraining || PART_KEYS.some((k) => b.parts[k] <= 0);
+    const needs = broken || hiding;
+
+    // Munição baixa e fora de vista: vai até a caixa mais próxima (o bot também pega drops)
+    const lowAmmo = b.mag.main <= 5 || b.reserve[WEAPONS[b.main || 'rifle'].ammo] < 15;
+    if (this.goalDrop && (!this.goalDrop.available || !lowAmmo)) this.goalDrop = null;
+    if (!this.goalDrop && lowAmmo && !see && !hiding && !broken) {
+      this.goalDrop = this.nearestDrop(b);
+      if (this.goalDrop) this.path = this.arena.findPath(b, this.arena.nearestWaypoint(this.goalDrop));
+    }
     if (needs && !this.seekingCover) { this.seekingCover = true; this.path = this.arena.pathToCover(b, this.player.eye()); }
     if (!needs) { this.seekingCover = false; if (!this.path.length) this.path = this.arena.randomPath(b); }
 
@@ -1000,7 +1046,7 @@ class BotAI {
     if (this.aimTimer <= 0) { this.aimPart = this.pickAimPart(); this.aimTimer = rand(0.8, 1.8); }
     let wantYaw = (wx || wz) ? Math.atan2(-wx, -wz) : b.yaw;
     let wantPitch = 0;
-    if (see) {
+    if (see && !hiding) {
       const t = partCenter(p, this.aimPart);
       wantYaw = Math.atan2(-(t.x - eye.x), -(t.z - eye.z));
       wantPitch = Math.atan2(t.y - eye.y, Math.hypot(t.x - eye.x, t.z - eye.z));
@@ -1011,10 +1057,11 @@ class BotAI {
     const maxTurn = CONFIG.bot.turnRate * dt;
     cmd.yaw = b.yaw + clamp(diff, -maxTurn, maxTurn);
     cmd.pitch = wantPitch;
-    cmd.fire = see && this.seen > CONFIG.bot.reaction && Math.abs(diff) < 0.15;
+    cmd.fire = see && !hiding && this.seen > CONFIG.bot.reaction && Math.abs(diff) < 0.15;
+    cmd.reload = !see;   // recarrega escondido
 
     // Reparo: procura cobertura e solda
-    if (needs && !b.repairLatch &&
+    if (broken && !b.repairLatch &&
         (b.isRepairing || this.hidden > 0.5 || !this.path.length || (b.isDraining && b.reserveEnergy < 70))) {
       cmd.repair = true; cmd.fire = false; wx = 0; wz = 0;
     }
@@ -1152,7 +1199,19 @@ class LocalSession {
     if (!this.remote) this.separate(player, bot);
     for (const r of list) this.combat.update(r, cmds[r.id], dt, [player, bot]);
     this.combat.stepGrenades(dt, [player, bot]);
+    if (!this.remote) this.checkBotPickups(bot);
     this.state.tick++;
+  }
+
+  // O bot também pega caixas. Quem pega é o bot, então a caixa some para o jogador também.
+  checkBotPickups(bot) {
+    const s = bot.state;
+    if (!s.alive) return;
+    for (const d of this.ai.drops) {
+      if (!d.available || Math.hypot(d.x - s.x, d.z - s.z) > 1.1) continue;
+      d.available = false; d.respawnT = CONFIG.dropRespawn;
+      applyDrop(s, d);
+    }
   }
 
   // Impede que os robôs atravessem um ao outro.
@@ -2261,6 +2320,7 @@ class Game {
   // ---- Drops: o layout sai da seed. Offline a coleta é local; online o servidor decide quem pega.
   setupDrops(seed) {
     this.drops = makeDropLayout(seed, this.arena);
+    this.session.ai.drops = this.drops;
     this.view.setDrops(this.drops);
   }
 
@@ -2289,21 +2349,7 @@ class Game {
   onNope(id) { if (this.drops[id]) this.drops[id].pending = false; }
 
   applyPickup(d) {
-    const s = this.state.robots.player.state;
-    if (d.kind === 'ammo') {
-      const a = AMMO[d.ammo];
-      s.reserve[d.ammo] += a.amount;
-      this.hud.toast(`+${a.amount} MUNIÇÃO ${a.label}`, 'good');
-    } else if (d.kind === 'weapon') {
-      const w = WEAPONS[d.weapon];
-      s.main = d.weapon; s.mag.main = w.mag; s.slot = 'main';
-      s.reserve[w.ammo] += w.mag * 2;
-      s.reload = null;
-      this.hud.toast(`ARMA: ${w.label.toUpperCase()}`, 'good');
-    } else {
-      s.grenades += 2;
-      this.hud.toast('+2 GRANADAS', 'good');
-    }
+    this.hud.toast(applyDrop(this.state.robots.player.state, d), 'good');
     this.audio.pickup();
   }
 
